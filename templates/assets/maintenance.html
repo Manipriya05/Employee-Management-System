@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% load humanize %}
+{% block title %}Asset maintenance{% endblock %}
+{% block breadcrumb %}Company assets / Maintenance{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><p class="eyebrow">EQUIPMENT AND INVENTORY</p><h1>Maintenance records</h1><p class="subheading">View repairs and service work for company assets.</p></div>
+  <a class="btn btn-primary" href="{% url 'maintenance_create' %}">＋ Record maintenance</a>
+</div>
+<section class="data-panel">
+  <div class="table-responsive">
+    <table class="table data-table">
+      <thead><tr><th>ASSET</th><th>REPORTED</th><th>DETAILS</th><th>COST</th><th>COMPLETED</th></tr></thead>
+      <tbody>
+        {% for item in records %}
+        <tr>
+          <td><strong>{{ item.asset.name }}</strong><small>{{ item.asset.asset_id }}</small></td>
+          <td>{{ item.reported_at|date:'d M Y' }}<small>{% if item.reported_by %}{{ item.reported_by.get_full_name|default:item.reported_by.username }}{% endif %}</small></td>
+          <td>{{ item.description }}</td>
+          <td>₹{{ item.cost|floatformat:2|intcomma }}</td>
+          <td>{{ item.completed_at|date:'d M Y'|default:'Not completed' }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="empty-state">No maintenance records yet.<br><a class="btn btn-sm btn-light" href="{% url 'maintenance_create' %}">Record maintenance</a></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

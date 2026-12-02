@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block title %}{% if user.is_admin_or_hr %}Employee details{% else %}Employee profile{% endif %}{% endblock %}
+{% block breadcrumb %}{% if user.is_admin_or_hr %}Employees{% else %}Profile{% endif %}{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><p class="eyebrow">EMPLOYEE PROFILE</p><h1>{{ employee.user.get_full_name }}</h1><p class="subheading">{{ employee.designation.name }} · {{ employee.employee_id }}</p></div>
+  {% if user.is_admin_or_hr %}<a class="btn btn-primary" href="{% url 'employee_update' employee.pk %}">Edit details</a>{% else %}<a class="btn btn-primary" href="{% url 'employee_profile_update' %}">Update contact details</a>{% endif %}
+</div>
+<section class="data-panel profile-details">
+  <div class="profile-section">
+    <p class="profile-section-title">PERSONAL INFORMATION</p>
+    <div class="profile-field"><span>NAME</span><strong>{{ employee.user.get_full_name|default:employee.user.username }}</strong></div>
+    <div class="profile-field"><span>EMPLOYEE ID</span><strong>{{ employee.employee_id }}</strong></div>
+  </div>
+  <div class="profile-section">
+    <p class="profile-section-title">EMPLOYMENT</p>
+    <div class="profile-field"><span>ROLE</span><strong>{{ employee.designation.name }}</strong></div>
+    <div class="profile-field"><span>JOINING DATE</span><strong>{{ employee.joined_on|date:'d M Y'|default:'—' }}</strong></div>
+  </div>
+  <div class="profile-section">
+    <p class="profile-section-title">CONTACT DETAILS</p>
+    <div class="profile-field"><span>EMAIL</span><strong>{{ employee.user.email|default:'—' }}</strong></div>
+    <div class="profile-field"><span>PHONE NO</span><strong>{{ employee.phone|default:'—' }}</strong></div>
+  </div>
+  <div class="profile-section">
+    <p class="profile-section-title">ADDITIONAL DETAILS</p>
+    <div class="profile-field"><span>ADDRESS</span><strong>{{ employee.address|default:'—'|linebreaksbr }}</strong></div>
+    <div class="profile-field"><span>EMERGENCY CONTACT NO</span><strong>{{ employee.emergency_contact|default:'—' }}</strong></div>
+  </div>
+  <div class="profile-section">
+    <p class="profile-section-title">ACCOUNT STATUS</p>
+    <div class="profile-field"><span>EMPLOYEE STATUS</span><strong>{{ employee.get_status_display }}</strong></div>
+    {% if user.is_admin_or_hr %}<div class="profile-field"><span>USERNAME</span><strong>{{ employee.user.username }}</strong></div>{% endif %}
+  </div>
+</section>
+{% if user.is_admin_or_hr %}
+<a class="text-link back-link" href="{% url 'employee_list' %}">← Back to employees</a>
+{% else %}
+<a class="text-link back-link" href="{% url 'dashboard' %}">← Back to dashboard</a>
+{% endif %}
+{% endblock %}

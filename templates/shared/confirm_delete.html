@@ -1,0 +1,3 @@
+{% extends 'base.html' %}
+{% block title %}Confirm delete{% endblock %}
+{% block content %}<div class="page-heading"><div><p class="eyebrow">CHECK BEFORE DELETING</p><h1>Delete this record?</h1><p class="subheading">Review the item below before you remove it.</p></div></div><section class="form-surface"><p>Are you sure you want to delete <strong>{{ object }}</strong>?</p>{% if warning %}<p class="text-muted">{{ warning }}</p>{% endif %}<form method="post" onsubmit="return confirm('Are you sure you want to delete this record? This cannot be undone.');">{% csrf_token %}<div class="form-actions"><a class="btn btn-light" href="{% url cancel_url %}">Keep record</a><button class="btn btn-danger" type="submit">Delete</button></div></form></section>{% endblock %}

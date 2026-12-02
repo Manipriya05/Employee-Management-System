@@ -1,0 +1,11 @@
+venv/
+env/
+__pycache__/
+*.pyc
+db.sqlite3
+.env
+staticfiles/
+media/
+backups/
+data_backup.json
+data_backup_old.json

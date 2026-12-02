@@ -1,0 +1,290 @@
+from datetime import date, datetime, timezone as datetime_timezone
+
+from django.test import TestCase
+from django.urls import reverse
+
+from accounts.models import User
+from departments.models import Department, Designation
+from employees.models import Employee
+from .models import Payroll, SalaryStructure
+
+
+class SalaryDetailsVisibilityTests(TestCase):
+    def setUp(self):
+        department = Department.objects.create(name='Payroll Test', code='PAYTEST')
+        designation = Designation.objects.create(department=department, name='Payroll Tester')
+        self.hr_user = User.objects.create_user(username='payroll_hr', password='pass12345', role=User.Role.HR)
+        self.admin_user = User.objects.create_user(username='payroll_admin', password='pass12345', role=User.Role.ADMIN)
+        employee_user = User.objects.create_user(
+            username='payroll_employee',
+            password='pass12345',
+            first_name='Payroll',
+            last_name='Employee',
+            role=User.Role.EMPLOYEE,
+        )
+        self.employee = Employee.objects.create(
+            user=employee_user,
+            department=department,
+            designation=designation,
+            joined_on=date(2024, 1, 15),
+        )
+
+    def test_saved_salary_details_are_displayed_on_payroll_page(self):
+        self.client.force_login(self.hr_user)
+
+        response = self.client.post(reverse('salary_structure'), {
+            'employee': self.employee.pk,
+            'basic': '5000.00',
+            'other_deductions': '50.00',
+        })
+
+        self.assertRedirects(response, reverse('payroll_list'))
+        response = self.client.get(reverse('payroll_list'))
+        self.assertContains(response, 'Saved salary details')
+        self.assertContains(response, 'Payroll Employee')
+        self.assertContains(response, '5,000.00')
+        self.assertContains(response, '50.00')
+        self.assertContains(response, '4,950.00')
+        self.assertEqual(SalaryStructure.objects.count(), 1)
+        self.assertEqual(Payroll.objects.count(), 0)
+
+    def test_admin_can_generate_salary_and_view_all_employees(self):
+        other_user = User.objects.create_user(
+            username='second_payroll_employee',
+            password='pass12345',
+            first_name='Second',
+            last_name='Employee',
+            role=User.Role.EMPLOYEE,
+        )
+        other_employee = Employee.objects.create(
+            user=other_user,
+            department=self.employee.department,
+            designation=self.employee.designation,
+            joined_on=date(2024, 2, 1),
+        )
+
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('payroll_create'))
+        self.assertContains(response, 'Basic salary')
+        self.assertContains(response, 'Other deductions')
+
+        response = self.client.post(reverse('payroll_create'), {
+            'employee': self.employee.pk,
+            'basic': '6000.00',
+            'other_deductions': '100.00',
+            'year': '2025',
+            'month': '2',
+            'period_date': '2025-02-01',
+        })
+
+        self.assertRedirects(response, reverse('payroll_list'))
+        structure = SalaryStructure.objects.get(employee=self.employee)
+        payroll = Payroll.objects.get(employee=self.employee)
+        self.assertEqual(structure.basic, 6000)
+        self.assertEqual(structure.other_deductions, 100)
+        self.assertEqual(payroll.basic, 6000)
+        self.assertEqual(payroll.deductions, 100)
+        self.assertEqual(payroll.net, 5900)
+
+        response = self.client.get(reverse('payroll_list'))
+        self.assertContains(response, 'Monthly salary for all employees')
+        self.assertContains(response, 'Payroll Employee')
+        self.assertContains(response, 'Second Employee')
+        self.assertContains(response, 'Not generated')
+        self.assertContains(response, 'SALARY CREDITED DATE')
+        self.assertContains(response, 'Not credited yet')
+
+        response = self.client.get(reverse('salary_structure'))
+        self.assertContains(response, 'Generated monthly salaries')
+        self.assertContains(response, '5,900.00')
+        self.assertContains(response, '01 Feb 2025')
+        self.assertContains(response, '<th>DATE</th>', html=True)
+        self.assertNotContains(response, 'Basic salary')
+        self.assertNotContains(response, 'Other deductions')
+        self.assertNotContains(response, 'Second Employee')
+
+    def test_admin_salary_table_shows_latest_paid_date_and_uncredited_rows(self):
+        SalaryStructure.objects.create(employee=self.employee, basic=6000, other_deductions=100)
+        latest_paid = Payroll.objects.create(
+            employee=self.employee,
+            year=2026,
+            month=12,
+            status=Payroll.Status.PAID,
+            paid_at=datetime(2026, 12, 1, 12, 30, tzinfo=datetime_timezone.utc),
+        )
+        Payroll.objects.create(
+            employee=self.employee,
+            year=2026,
+            month=11,
+            status=Payroll.Status.PAID,
+            paid_at=datetime(2026, 11, 30, 12, 30, tzinfo=datetime_timezone.utc),
+        )
+        Payroll.objects.create(
+            employee=self.employee,
+            year=2026,
+            month=10,
+            status=Payroll.Status.DRAFT,
+            paid_at=datetime(2026, 12, 31, 12, 30, tzinfo=datetime_timezone.utc),
+        )
+        other_user = User.objects.create_user(
+            username='unpaid_payroll_employee',
+            password='pass12345',
+            first_name='Unpaid',
+            last_name='Employee',
+            role=User.Role.EMPLOYEE,
+        )
+        other_employee = Employee.objects.create(
+            user=other_user,
+            department=self.employee.department,
+            designation=self.employee.designation,
+            joined_on=date(2024, 2, 1),
+        )
+
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('payroll_list'))
+
+        self.assertContains(response, '<th>EMPLOYEE</th><th>SALARY CREDITED DATE</th><th>BASIC SALARY</th>')
+        self.assertContains(response, '01 Dec 2026 (Tuesday)')
+        self.assertContains(response, 'Not credited yet')
+        self.assertContains(response, 'Not generated')
+        self.assertNotContains(response, '31 Dec 2026')
+        details_by_employee = {
+            row['employee'].pk: row
+            for row in response.context['salary_details']
+        }
+        self.assertEqual(details_by_employee[self.employee.pk]['credited_date'], latest_paid.paid_at)
+        self.assertIsNone(details_by_employee[other_employee.pk]['credited_date'])
+
+    def test_hr_keeps_existing_generation_flow_without_salary_edit_fields(self):
+        structure = SalaryStructure.objects.create(
+            employee=self.employee,
+            basic=5000,
+            other_deductions=50,
+        )
+        self.client.force_login(self.hr_user)
+
+        response = self.client.get(reverse('payroll_create'))
+        self.assertNotContains(response, 'Basic salary')
+        self.assertNotContains(response, 'Other deductions')
+
+        response = self.client.post(reverse('payroll_create'), {
+            'employee': self.employee.pk,
+            'basic': '9000.00',
+            'other_deductions': '0.00',
+            'year': '2025',
+            'month': '2',
+            'period_date': '2025-02-01',
+        })
+
+        self.assertRedirects(response, reverse('payroll_list'))
+        structure.refresh_from_db()
+        payroll = Payroll.objects.get(employee=self.employee)
+        self.assertEqual(structure.basic, 5000)
+        self.assertEqual(structure.other_deductions, 50)
+        self.assertEqual(payroll.basic, 5000)
+        self.assertEqual(payroll.deductions, 50)
+
+    def test_employee_only_sees_their_own_salary_details(self):
+        SalaryStructure.objects.create(employee=self.employee, basic=5000, other_deductions=50)
+        other_user = User.objects.create_user(username='other_employee', password='pass12345', role=User.Role.EMPLOYEE)
+        other_employee = Employee.objects.create(
+            user=other_user,
+            department=self.employee.department,
+            designation=self.employee.designation,
+            joined_on=date(2024, 2, 1),
+        )
+        SalaryStructure.objects.create(employee=other_employee, basic=7000)
+
+        self.client.force_login(self.employee.user)
+        response = self.client.get(reverse('payroll_list'))
+
+        self.assertContains(response, '5,000.00')
+        self.assertNotContains(response, other_user.username)
+
+    def test_employee_sees_salary_credit_date_after_employee_name(self):
+        SalaryStructure.objects.create(employee=self.employee, basic=5000, other_deductions=50)
+        Payroll.objects.create(
+            employee=self.employee,
+            year=2024,
+            month=12,
+            period_date=date(2024, 12, 1),
+            status=Payroll.Status.PAID,
+            paid_at=datetime(2024, 12, 31, 12, 30, tzinfo=datetime_timezone.utc),
+        )
+        latest_paid = Payroll.objects.create(
+            employee=self.employee,
+            year=2025,
+            month=2,
+            period_date=date(2025, 2, 1),
+            status=Payroll.Status.PAID,
+            paid_at=datetime(2025, 2, 28, 12, 30, tzinfo=datetime_timezone.utc),
+        )
+        Payroll.objects.create(
+            employee=self.employee,
+            year=2025,
+            month=3,
+            period_date=date(2025, 3, 1),
+            status=Payroll.Status.DRAFT,
+            paid_at=datetime(2025, 3, 31, 12, 30, tzinfo=datetime_timezone.utc),
+        )
+        other_user = User.objects.create_user(username='other_employee', password='pass12345', role=User.Role.EMPLOYEE)
+        other_employee = Employee.objects.create(
+            user=other_user,
+            department=self.employee.department,
+            designation=self.employee.designation,
+            joined_on=date(2024, 2, 1),
+        )
+        SalaryStructure.objects.create(employee=other_employee, basic=7000)
+        Payroll.objects.create(
+            employee=other_employee,
+            year=2026,
+            month=1,
+            status=Payroll.Status.PAID,
+            paid_at=datetime(2026, 1, 31, 12, 30, tzinfo=datetime_timezone.utc),
+        )
+
+        self.client.force_login(self.employee.user)
+        response = self.client.get(reverse('payroll_list'))
+
+        self.assertEqual(response.context['salary_credited_date'], latest_paid.paid_at)
+        self.assertContains(response, '<th>EMPLOYEE</th><th>CREDITED ON</th><th>MONTH</th>')
+        self.assertContains(response, 'SALARY CREDITED DATE')
+        self.assertContains(response, '28 Feb 2025')
+        self.assertNotContains(response, 'other_employee')
+        self.assertLess(
+            response.content.decode().index('<th>EMPLOYEE</th><th>CREDITED ON</th>'),
+            response.content.decode().index('<th>MONTH</th>'),
+        )
+
+    def test_employee_without_paid_salary_sees_not_credited_yet(self):
+        self.client.force_login(self.employee.user)
+        response = self.client.get(reverse('payroll_list'))
+
+        self.assertContains(response, 'SALARY CREDITED DATE')
+        self.assertContains(response, 'Not credited yet')
+        self.assertContains(response, 'Salary details not saved yet')
+
+    def test_admin_credit_is_visible_in_employee_payslip_table(self):
+        SalaryStructure.objects.create(employee=self.employee, basic=5000, other_deductions=50)
+        payroll = Payroll.objects.create(
+            employee=self.employee,
+            year=2025,
+            month=2,
+            period_date=date(2025, 2, 1),
+        )
+
+        self.client.force_login(self.admin_user)
+        response = self.client.post(reverse('payroll_mark_paid', args=[payroll.pk]))
+        self.assertRedirects(response, reverse('payroll_list'))
+
+        payroll.refresh_from_db()
+        self.assertEqual(payroll.status, Payroll.Status.PAID)
+        self.assertIsNotNone(payroll.paid_at)
+
+        self.client.force_login(self.employee.user)
+        response = self.client.get(reverse('payroll_list'))
+
+        self.assertContains(response, 'CREDITED ON')
+        self.assertContains(response, payroll.paid_at.strftime('%d %b %Y'))
+        self.assertContains(response, '50.00')
+        self.assertContains(response, 'Paid')

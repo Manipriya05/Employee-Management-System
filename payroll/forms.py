@@ -1,0 +1,82 @@
+from decimal import Decimal
+
+from django import forms
+
+from employees.models import Employee
+from .models import Payroll, SalaryStructure
+
+
+class SalaryStructureForm(forms.ModelForm):
+    class Meta:
+        model = SalaryStructure
+        fields = ['employee', 'basic', 'other_deductions']
+        labels = {
+            'basic': 'Basic salary (₹)',
+            'other_deductions': 'Other deductions (₹)',
+        }
+
+
+class PayrollForm(forms.ModelForm):
+    basic = forms.DecimalField(
+        label='Basic salary (₹)',
+        max_digits=12,
+        decimal_places=2,
+        min_value=0,
+        required=False,
+    )
+    other_deductions = forms.DecimalField(
+        label='Other deductions (₹)',
+        max_digits=12,
+        decimal_places=2,
+        min_value=0,
+        initial=Decimal('0.00'),
+        required=False,
+    )
+
+    class Meta:
+        model = Payroll
+        fields = ['employee', 'basic', 'other_deductions', 'year', 'month', 'period_date']
+        labels = {'period_date': 'Date'}
+        widgets = {
+            'year': forms.NumberInput(attrs={'min': 2000, 'max': 2100}),
+            'month': forms.NumberInput(attrs={'min': 1, 'max': 12}),
+            'period_date': forms.DateInput(attrs={'type': 'date'}),
+        }
+
+    def __init__(self, *args, include_salary_fields=False, **kwargs):
+        self.include_salary_fields = include_salary_fields
+        super().__init__(*args, **kwargs)
+        if self.include_salary_fields:
+            self.fields['basic'].required = True
+        else:
+            self.fields.pop('basic')
+            self.fields.pop('other_deductions')
+
+    def clean(self):
+        cleaned_data = super().clean()
+        period_date = cleaned_data.get('period_date')
+        if period_date:
+            cleaned_data['year'] = period_date.year
+            cleaned_data['month'] = period_date.month
+        return cleaned_data
+
+    def clean_employee(self):
+        employee = self.cleaned_data['employee']
+        if not self.include_salary_fields and not hasattr(employee, 'salary_structure'):
+            raise forms.ValidationError('Add a salary structure before processing payroll.')
+        return employee
+
+    def save(self, commit=True):
+        payroll = super().save(commit=False)
+        if self.include_salary_fields:
+            SalaryStructure.objects.update_or_create(
+                employee=payroll.employee,
+                defaults={
+                    'basic': self.cleaned_data['basic'],
+                    'other_deductions': self.cleaned_data.get('other_deductions') or Decimal('0.00'),
+                },
+            )
+        if commit:
+            payroll.save()
+            self.save_m2m()
+        return payroll

@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block title %}{% if user.is_admin_or_hr %}Employees{% else %}Profile{% endif %}{% endblock %}
+{% block breadcrumb %}{% if user.is_admin_or_hr %}Employees{% else %}Profile{% endif %}{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><p class="eyebrow">EMPLOYEE DIRECTORY</p><h1>{% if user.is_admin_or_hr %}Employees{% else %}Profile{% endif %}</h1><p class="subheading">Search and manage employee details. {{ employees|length }} employee record{{ employees|length|pluralize }}.</p></div>
+  <a class="btn btn-primary" href="{% url 'employee_create' %}">＋ Add employee</a>
+</div>
+<section class="data-panel">
+  <div class="table-tools"><form method="get" class="search-form"><input class="form-control" type="search" name="q" value="{{ query }}" placeholder="Search by name or ID" aria-label="Search employees"><button class="btn btn-light" type="submit">Search</button></form></div>
+  <div class="table-responsive">
+    <table class="table data-table">
+      <thead><tr><th>EMPLOYEE</th><th>ROLE</th><th>JOINED</th><th>STATUS</th><th></th></tr></thead>
+      <tbody>
+        {% for item in employees %}
+        <tr>
+          <td><a class="person-link" href="{% url 'employee_detail' item.pk %}"><strong>{{ item.user.get_full_name }}</strong><small>{{ item.employee_id }} · {{ item.user.email }}</small></a></td>
+          <td>{{ item.designation.name }}</td>
+          <td>{{ item.joined_on|date:'d M Y'|default:'—' }}</td>
+          <td><span class="status-pill status-{{ item.status|lower }}">{{ item.get_status_display }}</span></td>
+          <td class="text-end"><a class="table-action" href="{% url 'employee_update' item.pk %}" title="Edit employee" aria-label="Edit employee">✎</a><a class="table-action danger-action" href="{% url 'employee_delete' item.pk %}" title="Delete employee" aria-label="Delete employee">×</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="empty-state">{% if query %}No employees match your search.<br><a class="btn btn-sm btn-light" href="{% url 'employee_list' %}">Clear search</a>{% else %}No employees yet. Add the first employee.<br><a class="btn btn-sm btn-light" href="{% url 'employee_create' %}">Add employee</a>{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

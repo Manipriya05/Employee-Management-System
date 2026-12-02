@@ -1,0 +1,89 @@
+{% extends 'base.html' %}
+{% load humanize %}
+{% block title %}Pay and payslips{% endblock %}
+{% block breadcrumb %}Pay and payslips{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><p class="eyebrow">PAY</p><h1>Pay and payslips</h1><p class="subheading">View salary amounts, payment status and download payslips.</p></div>
+  {% if user.is_admin_or_hr %}<div class="heading-actions"><a class="btn btn-light" href="{% url 'salary_structure' %}">{% if is_admin %}Generated salaries{% else %}Salary details{% endif %}</a><a class="btn btn-primary" href="{% url 'payroll_create' %}">＋ Generate monthly salary</a></div>{% endif %}
+</div>
+{% if user.is_admin_or_hr or salary_structures or employee_salary %}
+<section class="data-panel mb-4">
+  <div class="d-flex justify-content-between align-items-center p-3">
+    <div><h2 class="h5 mb-1">Saved salary details</h2><p class="text-muted mb-0">{% if is_admin %}Monthly salary for all employees, calculated as basic salary less other deductions.{% else %}Current salary settings used when generating monthly salary.{% endif %}</p></div>
+    {% if user.is_admin_or_hr and not is_admin %}<a class="btn btn-sm btn-light" href="{% url 'salary_structure' %}">Add salary details</a>{% endif %}
+  </div>
+  <div class="table-responsive">
+    <table class="table data-table">
+      <thead><tr><th>EMPLOYEE</th>{% if is_admin or employee_salary %}<th>SALARY CREDITED DATE</th>{% endif %}<th>BASIC SALARY</th><th>DEDUCTIONS</th><th>NET MONTHLY SALARY</th>{% if user.is_admin_or_hr and not is_admin %}<th></th>{% endif %}</tr></thead>
+      <tbody>
+        {% if is_admin %}
+        {% for row in salary_details %}
+        <tr>
+          <td><strong>{{ row.employee.user.get_full_name }}</strong><small>{{ row.employee.employee_id }}</small></td>
+          <td>{% if row.credited_date %}{{ row.credited_date|date:'d M Y (l)' }}{% else %}Not credited yet{% endif %}</td>
+          {% if row.structure %}
+          <td>₹{{ row.structure.basic|floatformat:2|intcomma }}</td>
+          <td>₹{{ row.structure.deductions|floatformat:2|intcomma }}</td>
+          <td><strong>₹{{ row.structure.net|floatformat:2|intcomma }}</strong></td>
+          {% else %}
+          <td colspan="3" class="text-muted">Not generated</td>
+          {% endif %}
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="empty-state">No employees are available.</td></tr>
+        {% endfor %}
+        {% elif employee_salary %}
+        <tr>
+          <td><strong>{{ employee_salary.employee.user.get_full_name }}</strong><small>{{ employee_salary.employee.employee_id }}</small></td>
+          <td>{% if salary_credited_date %}{{ salary_credited_date|date:'d M Y' }}{% else %}Not credited yet{% endif %}</td>
+          {% if employee_salary.structure %}
+          <td>₹{{ employee_salary.structure.basic|floatformat:2|intcomma }}</td>
+          <td>₹{{ employee_salary.structure.deductions|floatformat:2|intcomma }}</td>
+          <td><strong>₹{{ employee_salary.structure.net|floatformat:2|intcomma }}</strong></td>
+          {% else %}
+          <td colspan="3" class="text-muted">Salary details not saved yet</td>
+          {% endif %}
+        </tr>
+        {% else %}
+        {% for structure in salary_structures %}
+        <tr>
+          <td><strong>{{ structure.employee.user.get_full_name }}</strong><small>{{ structure.employee.employee_id }}</small></td>
+          <td>₹{{ structure.basic|floatformat:2|intcomma }}</td>
+          <td>₹{{ structure.deductions|floatformat:2|intcomma }}</td>
+          <td><strong>₹{{ structure.net|floatformat:2|intcomma }}</strong></td>
+          {% if user.is_admin_or_hr %}<td class="text-end"><a class="table-action" href="{% url 'salary_structure' %}?employee={{ structure.employee_id }}" aria-label="Edit salary details for {{ structure.employee.user.get_full_name }}">Edit</a></td>{% endif %}
+        </tr>
+        {% empty %}
+        <tr><td colspan="{% if user.is_admin_or_hr %}5{% else %}4{% endif %}" class="empty-state">No salary details have been saved yet.</td></tr>
+        {% endfor %}
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+<section class="data-panel">
+  <div class="table-responsive">
+    <table class="table data-table">
+      <thead><tr><th>EMPLOYEE</th>{% if not user.is_admin_or_hr %}<th>CREDITED ON</th>{% endif %}<th>MONTH</th><th>GROSS PAY</th><th>DEDUCTIONS</th><th>NET PAY</th><th>STATUS</th><th></th></tr></thead>
+      <tbody>
+        {% for item in payroll_records %}
+        <tr>
+          <td><strong>{{ item.employee.user.get_full_name }}</strong><small>{{ item.employee.employee_id }}</small></td>
+          {% if not user.is_admin_or_hr %}<td>{% if item.status == 'PAID' and item.paid_at %}{{ item.paid_at|date:'d M Y' }}{% else %}—{% endif %}</td>{% endif %}
+          <td>{% if item.period_date %}<strong>{{ item.period_date|date:'l' }}</strong><small>{{ item.period_date|date:'d M Y' }}</small>{% else %}<strong>{{ item.month|stringformat:'02d' }} / {{ item.year }}</strong>{% endif %}</td>
+          <td>₹{{ item.gross|floatformat:2|intcomma }}</td>
+          <td>₹{{ item.deductions|floatformat:2|intcomma }}</td>
+          <td><strong>₹{{ item.net|floatformat:2|intcomma }}</strong></td>
+          <td><span class="status-pill status-{{ item.status|lower }}">{{ item.get_status_display }}</span></td>
+          <td class="text-end">{% if user.is_admin_or_hr and item.status == 'DRAFT' %}<form method="post" action="{% url 'payroll_mark_paid' item.pk %}" class="inline-form">{% csrf_token %}<button class="btn btn-sm btn-outline-success">Mark paid</button></form>{% endif %}<a class="table-action" href="{% url 'payslip_download' item.pk %}" title="Download payslip" aria-label="Download payslip">↓</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="{% if user.is_admin_or_hr %}7{% else %}8{% endif %}" class="empty-state">{% if user.is_admin_or_hr %}No salary records yet. Generate the first monthly salary.<br><a class="btn btn-sm btn-light" href="{% url 'payroll_create' %}">Generate monthly salary</a>{% else %}No payslips are available yet.{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

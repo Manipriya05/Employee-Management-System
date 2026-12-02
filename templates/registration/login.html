@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Sign in{% endblock %}
+{% block unauthenticated %}
+<main class="login-page">
+  <section class="login-panel">
+    <a class="brand login-brand" href="{% url 'login' %}">
+      <img class="brand-logo" src="{% static 'images/Zyntics-logo-1024x158.webp' %}" alt="Zyntics">
+    </a>
+    <h1>Sign in</h1>
+    <p class="login-subtitle">Welcome back! Please sign in to continue.</p>
+    {% if form.non_field_errors %}
+      {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+    {% elif form.errors %}
+      <div class="alert alert-danger">The username or password was not recognized.</div>
+    {% endif %}
+    <form method="post" class="form-styled">
+      {% csrf_token %}
+      <div class="mb-3">
+        <label class="form-label" for="id_username">{{ form.username.label }}</label>
+        {{ form.username }}
+      </div>
+      <div class="mb-4 login-password-field">
+        <label class="form-label" for="id_password">Password</label>
+        <div class="password-input-wrap">
+          {{ form.password }}
+          <button class="password-toggle" type="button" aria-label="Show password" aria-pressed="false">
+            <span class="password-toggle-text">Show</span>
+          </button>
+        </div>
+      </div>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="btn btn-primary w-100" type="submit">Sign in <span aria-hidden="true">→</span></button>
+    </form>
+  </section>
+</main>
+{% endblock %}
+{% block scripts %}
+<script>
+  const usernameInput = document.getElementById('id_username');
+  const passwordInput = document.getElementById('id_password');
+  const passwordToggle = document.querySelector('.password-toggle');
+
+  if (usernameInput) usernameInput.setAttribute('placeholder', 'Enter username or employee ID');
+  if (passwordInput) passwordInput.setAttribute('placeholder', 'Enter password');
+
+  passwordToggle?.addEventListener('click', () => {
+    const shouldShow = passwordInput.type === 'password';
+    passwordInput.type = shouldShow ? 'text' : 'password';
+    passwordToggle.setAttribute('aria-pressed', String(shouldShow));
+    passwordToggle.setAttribute('aria-label', shouldShow ? 'Hide password' : 'Show password');
+    passwordToggle.querySelector('.password-toggle-text').textContent = shouldShow ? 'Hide' : 'Show';
+  });
+</script>
+{% endblock %}

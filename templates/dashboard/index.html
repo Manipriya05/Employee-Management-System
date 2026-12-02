@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+{% load humanize %}
+{% block title %}Dashboard{% endblock %}
+{% block breadcrumb %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div>
+    <p class="eyebrow">{{ user.get_role_display|upper }} WORKSPACE</p>
+    <h1>Welcome, {{ user.first_name|default:user.username }}.</h1>
+    <p class="subheading">A clear view of today's work and activity.</p>
+  </div>
+  <span class="date-stamp">{{ today|date:'d M Y' }}</span>
+</div>
+<div class="metric-grid">
+  <article class="metric-card metric-people">
+    <div class="metric-top"><span>EMPLOYEES</span><span class="metric-symbol">♙</span></div>
+    <strong>{{ employee_count }}</strong>
+    <small>{{ employee_count }} employee{{ employee_count|pluralize }}, {{ active_count }} active</small>
+    <a href="{% url 'employee_list' %}">{% if user.is_admin_or_hr %}View employees{% else %}View profile{% endif %} <span>→</span></a>
+  </article>
+  <article class="metric-card metric-leave">
+    <div class="metric-top"><span>PENDING LEAVE REQUESTS</span><span class="metric-symbol">◷</span></div>
+    <strong>{{ pending_leaves }}</strong>
+    <small>{{ approved_leaves }} approved · {{ rejected_leaves }} declined</small>
+    <a href="{% url 'leave_list' %}">Review leave requests <span>→</span></a>
+  </article>
+  <article class="metric-card metric-pay">
+    <div class="metric-top"><span>MONTHLY NET PAY</span><span class="metric-symbol">₹</span></div>
+    <strong>₹{{ payroll_total|floatformat:2|intcomma }}</strong>
+    <small>Generated in {{ now|date:'F Y' }}</small>
+    <a href="{% url 'payroll_list' %}">View pay records <span>→</span></a>
+  </article>
+  <article class="metric-card metric-assets">
+    <div class="metric-top"><span>COMPANY ASSETS</span><span class="metric-symbol">▣</span></div>
+    <strong>{{ asset_count }}</strong>
+    <small>{{ asset_count }} asset{{ asset_count|pluralize }} total · {{ assigned_assets }} assigned · {{ available_assets }} available</small>
+    <a href="{% url 'asset_list' %}">View company assets <span>→</span></a>
+  </article>
+</div>
+<div class="content-grid">
+  <section class="data-panel">
+    <div class="panel-heading">
+      <div><p class="eyebrow">LEAVE REQUESTS</p><h2>Recent requests</h2></div>
+      <a class="text-link" href="{% url 'leave_list' %}">View all →</a>
+    </div>
+    <div class="table-responsive">
+      <table class="table data-table">
+        <thead><tr><th>EMPLOYEE</th><th>TYPE</th><th>DATES</th><th>STATUS</th></tr></thead>
+        <tbody>
+          {% for item in recent_leaves %}
+          <tr>
+            <td><strong>{{ item.employee.user.get_full_name }}</strong><small>{{ item.employee.employee_id }}</small></td>
+            <td>{{ item.leave_type.name }}</td>
+            <td>{{ item.start_date|date:'d M Y' }} – {{ item.end_date|date:'d M Y' }}</td>
+            <td><span class="status-pill status-{{ item.status|lower }}">{% if item.status == 'REJECTED' %}Declined{% else %}{{ item.get_status_display }}{% endif %}</span></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" class="empty-state">No leave requests yet.{% if not user.is_admin_or_hr %}<br><a class="btn btn-sm btn-light" href="{% url 'leave_apply' %}">Apply for leave</a>{% endif %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="data-panel activity-panel">
+    <div class="panel-heading"><div><p class="eyebrow">UPDATES</p><h2>Recent activity</h2></div></div>
+    <div class="activity-list">
+      {% for activity in activities %}
+      <div class="activity-item"><span class="activity-dot"></span><div><strong>{{ activity.action }}</strong><small>{% if activity.actor %}{{ activity.actor.get_full_name|default:activity.actor.username }} · {% endif %}{{ activity.created_at|date:'d M Y, H:i' }}</small></div></div>
+      {% empty %}
+      <p class="empty-state">No activity yet.</p>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% load humanize %}
+{% block title %}Generated monthly salaries{% endblock %}
+{% block breadcrumb %}Generated monthly salaries{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><p class="eyebrow">PAY</p><h1>Generated monthly salaries</h1><p class="subheading">Saved monthly salary records for all employees.</p></div>
+</div>
+<section class="data-panel">
+  <div class="table-responsive">
+    <table class="table data-table">
+      <thead><tr><th>EMPLOYEE</th><th>DATE</th><th>MONTHLY SALARY</th></tr></thead>
+      <tbody>
+        {% for item in payroll_records %}
+        <tr>
+          <td><strong>{{ item.employee.user.get_full_name }}</strong><small>{{ item.employee.employee_id }}</small></td>
+          <td>{% if item.period_date %}{{ item.period_date|date:'d M Y' }}{% else %}{{ item.created_at|date:'d M Y' }}{% endif %}</td>
+          <td><strong>₹{{ item.net|floatformat:2|intcomma }}</strong></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="3" class="empty-state">No monthly salaries have been generated yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,71 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Zyntics{% endblock %} · Zyntics</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700;800&family=Manrope:wght@700;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="{% static 'css/app.css' %}?v=9" rel="stylesheet">
+  <link href="{% static 'css/components.css' %}" rel="stylesheet">
+</head>
+<body>
+{% if user.is_authenticated %}
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar">
+    <a href="/" class="brand">
+      <img src="{% static 'images/zyntics-sidebar-color.png' %}" alt="Zyntics"
+           style="display:block; width:190px; height:auto; filter:none !important;">
+    </a>
+    <div class="nav-caption">MAIN MENU</div>
+    <nav class="side-nav">
+      <a href="{% url 'dashboard' %}" class="nav-link"><span class="nav-icon">◫</span>Dashboard</a>
+      <a href="{% url 'leave_list' %}" class="nav-link"><span class="nav-icon">◷</span>Leave requests</a>
+      <a href="{% url 'leave_calendar' %}" class="nav-link"><span class="nav-icon">▦</span>Leave calendar</a>
+      <a href="{% url 'payroll_list' %}" class="nav-link"><span class="nav-icon">＄</span>Pay and payslips</a>
+      <a href="{% url 'asset_list' %}" class="nav-link"><span class="nav-icon">▣</span>Company assets</a>
+      <a href="{% url 'employee_list' %}" class="nav-link"><span class="nav-icon">♙</span>{% if user.is_admin_or_hr %}Employees{% else %}Profile{% endif %}</a>
+    </nav>
+    {% if user.is_admin_or_hr %}
+    <div class="nav-caption nav-caption-spaced">REPORTS</div>
+    <nav class="side-nav">
+      <a href="{% url 'export_report' 'employees' %}" class="nav-link"><span class="nav-icon">▤</span>Employee list</a>
+      <a href="{% url 'export_report' 'leaves' %}" class="nav-link"><span class="nav-icon">▤</span>Leave request list</a>
+      <a href="{% url 'export_report' 'payroll' %}" class="nav-link"><span class="nav-icon">▤</span>Payroll list</a>
+      <a href="{% url 'export_report' 'assets' %}" class="nav-link"><span class="nav-icon">▤</span>Asset list</a>
+      <a href="{% url 'export_report' 'departments' %}" class="nav-link"><span class="nav-icon">▤</span>Department list</a>
+      <a href="{% url 'export_report' 'available-assets' %}" class="nav-link"><span class="nav-icon">▤</span>Available assets</a>
+    </nav>
+    {% endif %}
+    <div class="sidebar-bottom">
+      <a href="{% url 'password_change' %}" class="nav-link"><span class="nav-icon">◈</span>Change password</a>
+      {% if user.is_staff %}<a href="{% url 'admin:index' %}" class="nav-link"><span class="nav-icon">⚙</span>Admin settings</a>{% endif %}
+      <div class="profile-chip"><span class="avatar">{{ user.first_name|default:user.username|slice:':1'|upper }}</span><span class="profile-copy"><strong>{{ user.get_full_name|default:user.username }}</strong><small>{{ user.get_role_display|default:'Administrator' }}</small></span></div>
+    </div>
+  </aside>
+  <main class="main-area">
+    <header class="topbar"><button class="menu-toggle" id="menuToggle" type="button" aria-label="Toggle navigation">☰</button><div class="breadcrumb-label">Zyntics <span>/</span> {% block breadcrumb %}Overview{% endblock %}</div><form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="btn btn-sm signout-btn" type="submit">Sign out</button></form></header>
+    <section class="page-content">
+      {% for message in messages %}<div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">{{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>{% endfor %}
+      {% block content %}{% endblock %}
+    </section>
+  </main>
+</div>
+{% else %}{% block unauthenticated %}{% endblock %}{% endif %}
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  document.getElementById('menuToggle')?.addEventListener('click', () => document.getElementById('sidebar')?.classList.toggle('sidebar-open'));
+  document.querySelectorAll('.sidebar .nav-link[href]').forEach((link) => {
+    if (link.pathname === window.location.pathname) link.classList.add('active');
+  });
+  document.querySelectorAll('form.form-styled input, form.form-styled select, form.form-styled textarea').forEach((field) => {
+    if (field.type === 'checkbox' || field.type === 'radio') field.classList.add('form-check-input');
+    else field.classList.add(field.tagName === 'SELECT' ? 'form-select' : 'form-control');
+  });
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

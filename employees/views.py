@@ -1,0 +1,84 @@
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.db.models.deletion import ProtectedError
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
+
+from accounts.models import User
+from accounts.permissions import role_required
+from dashboard.utils import log_activity
+from .forms import EmployeeForm, EmployeeSelfServiceForm
+from .models import Employee
+
+
+@login_required
+def employee_list(request):
+	if not request.user.is_admin_or_hr:
+		return redirect('employee_detail', pk=request.user.employee_profile.pk)
+	query = request.GET.get('q', '').strip()
+	employees = Employee.objects.select_related('user', 'department', 'designation')
+	if query:
+		employees = employees.filter(Q(employee_id__icontains=query) | Q(user__first_name__icontains=query) | Q(user__last_name__icontains=query) | Q(designation__name__icontains=query))
+	return render(request, 'employees/list.html', {'employees': employees, 'query': query})
+
+
+@login_required
+def employee_detail(request, pk):
+	employee = get_object_or_404(Employee.objects.select_related('user', 'department', 'designation'), pk=pk)
+	if not request.user.is_admin_or_hr and employee.user_id != request.user.id:
+		raise PermissionDenied
+	return render(request, 'employees/detail.html', {'employee': employee})
+
+
+@login_required
+def employee_profile_update(request):
+	if request.user.is_admin_or_hr:
+		raise PermissionDenied
+	employee = request.user.employee_profile
+	form = EmployeeSelfServiceForm(request.POST or None, instance=employee)
+	if form.is_valid():
+		form.save()
+		messages.success(request, 'Your contact information was updated.')
+		return redirect('employee_detail', pk=employee.pk)
+	return render(request, 'shared/form.html', {'form': form, 'title': 'Update my profile', 'cancel_url': 'employee_detail', 'cancel_url_args': [employee.pk]})
+
+
+@role_required(User.Role.ADMIN, User.Role.HR)
+def employee_create(request):
+	form = EmployeeForm(request.POST or None)
+	if form.is_valid():
+		employee = form.save()
+		log_activity(request.user, 'Created employee', employee)
+		messages.success(
+			request,
+			f"Employee created successfully. Username: {employee.user.username}",
+		)
+		return redirect('employee_detail', pk=employee.pk)
+	return render(request, 'shared/form.html', {'form': form, 'title': 'Add employee', 'cancel_url': 'employee_list'})
+
+
+@role_required(User.Role.ADMIN, User.Role.HR)
+def employee_update(request, pk):
+	employee = get_object_or_404(Employee, pk=pk)
+	form = EmployeeForm(request.POST or None, instance=employee)
+	if form.is_valid():
+		employee = form.save()
+		log_activity(request.user, 'Updated employee', employee)
+		messages.success(request, 'Employee details updated.')
+		return redirect('employee_detail', pk=employee.pk)
+	return render(request, 'shared/form.html', {'form': form, 'title': 'Edit employee', 'cancel_url': 'employee_list'})
+
+
+@role_required(User.Role.ADMIN, User.Role.HR)
+def employee_delete(request, pk):
+	employee = get_object_or_404(Employee, pk=pk)
+	if request.method == 'POST':
+		try:
+			employee.delete()
+			log_activity(request.user, 'Deleted employee', employee)
+			messages.success(request, 'Employee and linked login were deleted.')
+		except ProtectedError:
+			messages.error(request, 'This employee has payroll or asset history and cannot be deleted. Mark the employee inactive instead.')
+		return redirect('employee_list')
+	return render(request, 'shared/confirm_delete.html', {'object': employee, 'cancel_url': 'employee_list'})

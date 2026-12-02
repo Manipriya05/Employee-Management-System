@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% block title %}Leave requests{% endblock %}
+{% block breadcrumb %}Leave requests{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><p class="eyebrow">TIME OFF</p><h1>Leave requests</h1><p class="subheading">Review leave requests or check how many days are available.</p></div>
+  <div class="heading-actions"><a class="btn btn-light" href="{% url 'leave_calendar' %}">View calendar</a>{% if not user.is_admin_or_hr %}<a class="btn btn-primary" href="{% url 'leave_apply' %}">＋ Apply for leave</a>{% endif %}</div>
+</div>
+{% if balances %}
+<div class="balance-grid">
+  {% for balance in balances %}
+  <section class="balance-item"><span>{{ balance.leave_type.name }}</span><strong>{{ balance.remaining_days|floatformat:1 }}</strong><small>of {{ balance.total_days|floatformat:1 }} days left</small></section>
+  {% endfor %}
+</div>
+{% endif %}
+<section class="data-panel">
+  <div class="table-responsive">
+    <table class="table data-table">
+      <thead><tr><th>EMPLOYEE</th><th>LEAVE TYPE</th><th>DATES</th><th>REASON</th><th>STATUS</th><th></th></tr></thead>
+      <tbody>
+        {% for item in leave_requests %}
+        <tr>
+          <td><strong>{{ item.employee.user.get_full_name }}</strong><small>{{ item.employee.employee_id }}</small></td>
+          <td>{{ item.leave_type.name }}</td>
+          <td>{{ item.start_date|date:'d M Y' }} – {{ item.end_date|date:'d M Y' }}<small>{% if item.duration == 'HALF' %}Half day (0.5 day){% else %}{{ item.days }} day{{ item.days|pluralize }}{% endif %}</small></td>
+          <td class="reason-cell">{{ item.reason }}</td>
+          <td><span class="status-pill status-{{ item.status|lower }}">{% if item.status == 'REJECTED' %}Declined{% else %}{{ item.get_status_display }}{% endif %}</span></td>
+          <td class="text-end">
+            {% if user.is_admin_or_hr and item.status == 'PENDING' %}
+            <form method="post" action="{% url 'leave_review' item.pk 'approve' %}" class="inline-form">{% csrf_token %}<button class="btn btn-sm btn-outline-success">Approve</button></form>
+            <form method="post" action="{% url 'leave_review' item.pk 'reject' %}" class="inline-form">{% csrf_token %}<button class="btn btn-sm btn-outline-danger">Decline</button></form>
+            {% elif not user.is_admin_or_hr %}
+              {% if item.status == 'PENDING' or item.status == 'APPROVED' %}
+              <a class="table-action danger-action" href="{% url 'leave_delete' item.pk %}" title="Cancel request" aria-label="Cancel request">×</a>
+              {% endif %}
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="empty-state">No leave requests yet.{% if not user.is_admin_or_hr %}<br><a class="btn btn-sm btn-light" href="{% url 'leave_apply' %}">Apply for leave</a>{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

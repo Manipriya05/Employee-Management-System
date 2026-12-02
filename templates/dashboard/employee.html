@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+{% load humanize %}
+{% block title %}My workspace{% endblock %}
+{% block breadcrumb %}My workspace{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><p class="eyebrow">EMPLOYEE WORKSPACE · {{ employee.employee_id }}</p><h1>Hello, {{ user.first_name|default:user.username }}.</h1><p class="subheading">View your leave requests, pay records and assigned equipment.</p></div>
+  <a class="btn btn-primary" href="{% url 'leave_apply' %}">Apply for leave <span>→</span></a>
+</div>
+<div class="employee-grid">
+  <section class="data-panel">
+    <div class="panel-heading"><div><p class="eyebrow">TIME OFF</p><h2>My leave requests</h2></div><a class="text-link" href="{% url 'leave_list' %}">View history →</a></div>
+    <div class="table-responsive">
+      <table class="table data-table">
+        <thead><tr><th>TYPE</th><th>DATES</th><th>DAYS</th><th>STATUS</th></tr></thead>
+        <tbody>
+          {% for item in leave_requests %}
+          <tr><td>{{ item.leave_type.name }}</td><td>{{ item.start_date|date:'d M Y' }} – {{ item.end_date|date:'d M Y' }}</td><td>{{ item.days }}</td><td><span class="status-pill status-{{ item.status|lower }}">{% if item.status == 'REJECTED' %}Declined{% else %}{{ item.get_status_display }}{% endif %}</span></td></tr>
+          {% empty %}
+          <tr><td colspan="4" class="empty-state">No leave requests yet.<br><a class="btn btn-sm btn-light" href="{% url 'leave_apply' %}">Apply for leave</a></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="data-panel">
+    <div class="panel-heading"><div><p class="eyebrow">PAY</p><h2>Recent payslips</h2></div><a class="text-link" href="{% url 'payroll_list' %}">View all →</a></div>
+    <div class="table-responsive">
+      <table class="table data-table">
+        <thead><tr><th>MONTH</th><th>NET PAY</th><th></th></tr></thead>
+        <tbody>
+          {% for item in payrolls %}
+          <tr><td>{{ item.month|stringformat:'02d' }} / {{ item.year }}</td><td>₹{{ item.net|floatformat:2|intcomma }}</td><td><a class="table-action" href="{% url 'payslip_download' item.pk %}" aria-label="Download payslip" title="Download payslip">↓</a></td></tr>
+          {% empty %}
+          <tr><td colspan="3" class="empty-state">No payslips are available yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="data-panel">
+    <div class="panel-heading"><div><p class="eyebrow">EQUIPMENT</p><h2>Assigned to me</h2></div></div>
+    <div class="simple-list">
+      {% for assignment in assignments %}
+      <div class="simple-list-item"><span class="asset-bullet">▣</span><div><strong>{{ assignment.asset.name }}</strong><small>{{ assignment.asset.asset_id }} · Assigned {{ assignment.assigned_at|date:'d M Y' }}</small></div></div>
+      {% empty %}
+      <p class="empty-state">No equipment is assigned to you right now.</p>
+      {% endfor %}
+    </div>
+  </section>
+  <section class="data-panel profile-panel">
+    <p class="eyebrow">MY PROFILE</p><h2>{{ employee.user.get_full_name }}</h2><p>{{ employee.designation.name }}</p><p>{{ employee.user.email }}<br>{{ employee.phone|default:'No phone on file' }}</p><a class="text-link" href="{% url 'employee_detail' employee.pk %}">View my profile →</a>
+  </section>
+</div>
+{% endblock %}

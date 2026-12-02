@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }}{% endblock %}
+{% block breadcrumb %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page-heading"><div><p class="eyebrow">RECORD DETAILS</p><h1>{{ title }}</h1><p class="subheading">Enter the details below, then save your changes.</p></div></div>
+<section class="form-surface"><form method="post" class="form-styled" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+  {% for field in form %}
+    {% if field.is_hidden %}{{ field }}
+    {% else %}<div class="mb-3 {% if field.field.widget.input_type == 'checkbox' %}form-check{% endif %}">{% if field.field.widget.input_type == 'checkbox' %}{{ field }}<label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{% else %}<label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% endif %}{% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}{% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}</div>{% endif %}
+  {% endfor %}
+  <div class="form-actions"><a class="btn btn-light" href="{% if cancel_url_args %}{% url cancel_url cancel_url_args.0 %}{% else %}{% url cancel_url %}{% endif %}">Cancel</a><button class="btn btn-primary" type="submit">{% if title == 'Apply for leave' %}Apply leave{% else %}Save{% endif %}</button></div>
+</form></section>
+{% endblock %}

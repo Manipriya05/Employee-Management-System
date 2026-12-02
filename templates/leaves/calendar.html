@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block title %}Leave calendar{% endblock %}
+{% block breadcrumb %}Leave calendar{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><p class="eyebrow">TIME OFF</p><h1>{{ month_name }} {{ year }}</h1><p class="subheading">See approved and pending leave days.</p></div>
+  <div class="heading-actions"><a class="btn btn-light" href="?year={{ previous.year }}&month={{ previous.month }}" aria-label="Previous month">← Previous month</a><a class="btn btn-light" href="{% url 'leave_list' %}">Leave requests</a><a class="btn btn-light" href="?year={{ next_month.year }}&month={{ next_month.month }}" aria-label="Next month">Next month →</a></div>
+</div>
+<section class="data-panel calendar-panel">
+  <div class="table-responsive">
+    <table class="table calendar-table">
+      <thead><tr><th>MON</th><th>TUE</th><th>WED</th><th>THU</th><th>FRI</th><th>SAT</th><th>SUN</th></tr></thead>
+      <tbody>
+        {% for week in weeks %}
+        <tr>
+          {% for cell in week %}
+          <td class="{% if not cell.in_month %}outside-month{% endif %}">
+            <span class="calendar-day">{{ cell.day.day }}</span>
+            {% for event in cell.events %}
+            <div class="calendar-event status-{{ event.status|lower }}"><strong>{{ event.employee.user.get_full_name }}</strong><small>{{ event.leave_type.code }} · {% if event.status == 'REJECTED' %}Declined{% else %}{{ event.get_status_display }}{% endif %}</small></div>
+            {% endfor %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
