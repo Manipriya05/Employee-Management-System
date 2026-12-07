@@ -113,6 +113,36 @@ class PeopleOperationsTests(TestCase):
 		self.assertContains(response, '2 employees, 1 active')
 		self.assertContains(response, '₹71,300.00')
 
+	def test_dashboard_highlights_pending_leave_requests_until_reviewed(self):
+		leave = LeaveRequest.objects.create(
+			employee=self.employee,
+			leave_type=LeaveType.objects.get(code='CL'),
+			start_date=timezone.localdate(),
+			end_date=timezone.localdate(),
+			reason='Personal appointment',
+		)
+		self.client.force_login(self.hr_user)
+
+		response = self.client.get(reverse('dashboard'))
+
+		self.assertEqual(response.context['pending_leaves'], 1)
+		self.assertEqual(list(response.context['pending_leave_requests']), [leave])
+		self.assertContains(response, '1 leave request awaiting your approval')
+		self.assertContains(response, 'class="pending-leave-row"')
+		self.assertContains(response, reverse('leave_list'))
+
+		leave.status = LeaveRequest.Status.APPROVED
+		leave.save(update_fields=['status'])
+		response = self.client.get(reverse('dashboard'))
+
+		self.assertEqual(response.context['pending_leaves'], 0)
+		self.assertNotContains(response, 'pending-leave-row')
+		self.assertNotContains(response, 'awaiting your approval')
+
+		self.client.force_login(self.employee_user)
+		response = self.client.get(reverse('dashboard'))
+		self.assertNotContains(response, 'awaiting your approval')
+
 	def test_employee_can_update_only_permitted_profile_fields(self):
 		self.client.force_login(self.employee_user)
 		dashboard_response = self.client.get(reverse('dashboard'))

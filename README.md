@@ -63,7 +63,7 @@ Run `python manage.py migrate` after changing the database configuration. PyMySQ
 2. Create HR Manager accounts in Django admin by adding a user and selecting the `HR Manager` role.
 3. Add employees from **People > Add employee**. This creates a linked login and requires an initial password that meets the configured password rules. Users can change their password from **Change password** after signing in.
 4. Configure salary structures, add inventory, and process monthly payroll. Leave types (CL, SL, EL, and PL) are created by migration.
-5. Employees can apply for leave and view only their own profile, leave, payroll, and assigned assets. Admin and HR can review leave requests, manage payroll and assets, and export reports.
+5. Employees can apply for leave and view only their own profile, leave, payroll, and assigned assets. Admin and HR see pending leave requests highlighted on the dashboard until they are reviewed; they can review leave requests, manage payroll and assets, and export reports.
 
 The Django admin at `/admin/` is available to superusers and users with the Admin role. HR workflows are available from the application dashboard.
 

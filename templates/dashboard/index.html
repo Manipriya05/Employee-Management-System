@@ -11,6 +11,33 @@
   </div>
   <span class="date-stamp">{{ today|date:'d M Y' }}</span>
 </div>
+{% if pending_leaves %}
+<section class="data-panel dashboard-pending-leaves" aria-labelledby="pending-leaves-heading">
+  <div class="pending-leave-notice" role="status">
+    <div>
+      <p class="eyebrow">NEEDS REVIEW</p>
+      <h2 id="pending-leaves-heading">{{ pending_leaves }} leave request{{ pending_leaves|pluralize }} awaiting your approval</h2>
+      <p>Pending employee requests stay highlighted here until they are reviewed.</p>
+    </div>
+    <a class="btn btn-primary" href="{% url 'leave_list' %}">Review requests</a>
+  </div>
+  <div class="table-responsive">
+    <table class="table data-table">
+      <thead><tr><th>EMPLOYEE</th><th>LEAVE TYPE</th><th>DATES</th><th>STATUS</th></tr></thead>
+      <tbody>
+        {% for item in pending_leave_requests %}
+        <tr class="pending-leave-row">
+          <td><strong>{{ item.employee.user.get_full_name|default:item.employee.user.username }}</strong><small>{{ item.employee.employee_id }}</small></td>
+          <td>{{ item.leave_type.name }}</td>
+          <td>{{ item.start_date|date:'d M Y' }} – {{ item.end_date|date:'d M Y' }}</td>
+          <td><span class="status-pill status-pending">Pending review</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
 <div class="metric-grid">
   <article class="metric-card metric-people">
     <div class="metric-top"><span>EMPLOYEES</span><span class="metric-symbol">♙</span></div>
