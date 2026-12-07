@@ -93,3 +93,14 @@ Do not deploy with the development server, the local SQLite database, demo accou
 6. Use a production WSGI/ASGI server and back up the database and uploaded/static assets according to your operations policy.
 
 Keep `.env` private; it is excluded by `.gitignore`. The local SQLite database is also ignored and should not be used as a shared production database.
+
+## Render free preview
+
+The root `render.yaml` configures a free Render web service and PostgreSQL database for preview/testing. To deploy:
+
+1. Push this repository to GitHub, then in Render choose **New > Blueprint** and connect the repository.
+2. Review and apply the `render.yaml` resources. Render generates `DJANGO_SECRET_KEY`, injects the PostgreSQL connection URL, and prompts for `PREVIEW_ADMIN_USERNAME`, `PREVIEW_ADMIN_PASSWORD`, and `PREVIEW_ADMIN_EMAIL`. Set a strong, unique admin password; these values are not stored in the repository.
+3. The first build applies database migrations and creates the admin account. Remove `PREVIEW_ADMIN_PASSWORD` from the web service's environment settings after the first successful deploy; later builds leave an existing admin account unchanged.
+4. Sign in at `/accounts/login/` and use test data only.
+
+Render's free web service spins down after inactivity, and the free PostgreSQL database expires 30 days after creation. Local SQLite records are not copied. Do not use this preview for real employee, payroll, or other sensitive data; use paid, backed-up infrastructure for production.

@@ -1,5 +1,8 @@
 from django.test import TestCase
 from django.urls import reverse
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from unittest.mock import patch
 
 from .models import User
 from departments.models import Department, Designation
@@ -33,6 +36,90 @@ class PasswordChangeTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn(reverse('login'), response.url)
 
+    def test_admin_can_change_username_and_password(self):
+        admin = User.objects.create_superuser(
+            username='root.admin',
+            password='OldAdmin!783',
+            role=User.Role.ADMIN,
+        )
+        self.client.force_login(admin)
+
+        response = self.client.post(reverse('admin_account_settings'), {
+            'username': 'new.admin',
+            'old_password': 'OldAdmin!783',
+            'new_password1': 'NewAdmin!842',
+            'new_password2': 'NewAdmin!842',
+        })
+
+        self.assertRedirects(response, reverse('dashboard'))
+        admin.refresh_from_db()
+        self.assertEqual(admin.username, 'new.admin')
+        self.assertTrue(admin.check_password('NewAdmin!842'))
+
+    def test_admin_username_must_be_unique(self):
+        admin = User.objects.create_superuser(
+            username='root.admin',
+            password='OldAdmin!783',
+            role=User.Role.ADMIN,
+        )
+        User.objects.create_user(username='taken.admin', password='Password!123')
+        self.client.force_login(admin)
+
+        response = self.client.post(reverse('admin_account_settings'), {
+            'username': 'taken.admin',
+            'old_password': 'OldAdmin!783',
+            'new_password1': 'NewAdmin!842',
+            'new_password2': 'NewAdmin!842',
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'already in use')
+
+
+class RenderAdminBootstrapTests(TestCase):
+    @patch.dict('os.environ', {
+        'PREVIEW_ADMIN_USERNAME': 'preview.admin',
+        'PREVIEW_ADMIN_PASSWORD': 'FreshAdmin!Password842',
+        'PREVIEW_ADMIN_EMAIL': 'preview@example.test',
+    })
+    def test_creates_initial_admin(self):
+        call_command('ensure_render_admin')
+
+        admin = User.objects.get(username='preview.admin')
+        self.assertTrue(admin.is_superuser)
+        self.assertTrue(admin.check_password('FreshAdmin!Password842'))
+
+    @patch.dict('os.environ', {
+        'PREVIEW_ADMIN_USERNAME': 'preview.admin',
+        'PREVIEW_ADMIN_PASSWORD': 'AnotherAdmin!Password943',
+        'PREVIEW_ADMIN_EMAIL': 'preview@example.test',
+    })
+    def test_existing_admin_password_is_not_reset_on_redeploy(self):
+        admin = User.objects.create_superuser(
+            username='preview.admin',
+            password='OriginalAdmin!Password731',
+        )
+
+        call_command('ensure_render_admin')
+
+        admin.refresh_from_db()
+        self.assertTrue(admin.check_password('OriginalAdmin!Password731'))
+        self.assertFalse(admin.check_password('AnotherAdmin!Password943'))
+
+    @patch.dict('os.environ', {}, clear=True)
+    def test_missing_bootstrap_credentials_fail_explicitly(self):
+        with self.assertRaises(CommandError):
+            call_command('ensure_render_admin')
+
+    @patch.dict('os.environ', {}, clear=True)
+    def test_existing_admin_allows_removing_bootstrap_credentials(self):
+        User.objects.create_superuser(
+            username='preview.admin',
+            password='OriginalAdmin!Password731',
+        )
+
+        call_command('ensure_render_admin')
+
 
 class EmployeeLoginTests(TestCase):
     def setUp(self):
@@ -65,6 +152,33 @@ class EmployeeLoginTests(TestCase):
         })
 
         self.assertRedirects(response, reverse('dashboard'))
+
+    def test_employee_can_login_with_username(self):
+        response = self.client.post(reverse('login'), {
+            'username': self.user.username,
+            'password': 'FreshPassword!842',
+        })
+
+        self.assertRedirects(response, reverse('dashboard'))
+
+    def test_employee_password_change_updates_saved_login_password(self):
+        self.user.set_password('FreshPassword!842')
+        self.user.save()
+        self.employee.login_password = 'FreshPassword!842'
+        self.employee.save(update_fields=['login_password'])
+        self.client.force_login(self.user)
+
+        response = self.client.post(reverse('password_change'), {
+            'old_password': 'FreshPassword!842',
+            'new_password1': 'UpdatedPassword!945',
+            'new_password2': 'UpdatedPassword!945',
+        })
+
+        self.assertRedirects(response, reverse('dashboard'))
+        self.user.refresh_from_db()
+        self.employee.refresh_from_db()
+        self.assertTrue(self.user.check_password('UpdatedPassword!945'))
+        self.assertEqual(self.employee.login_password, 'UpdatedPassword!945')
 
     def test_inactive_employee_cannot_login(self):
         self.employee.status = Employee.Status.INACTIVE

@@ -4,7 +4,12 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.contrib import messages
 from django.contrib.auth.views import PasswordChangeView
 from django.urls import reverse_lazy
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth import update_session_auth_hash
+from django.shortcuts import redirect, render
 
+from .forms import AdminAccountSettingsForm
+from .models import User
 from employees.models import Employee
 
 
@@ -61,5 +66,30 @@ class AccountPasswordChangeView(PasswordChangeView):
 
     def form_valid(self, form):
         response = super().form_valid(form)
+        employee = getattr(self.request.user, 'employee_profile', None)
+        if employee:
+            employee.login_password = form.cleaned_data['new_password1']
+            employee.save(update_fields=['login_password'])
         messages.success(self.request, 'Your password has been updated.')
         return response
+
+
+@login_required
+def admin_account_settings(request):
+    if not (request.user.is_superuser or request.user.role == User.Role.ADMIN):
+        return redirect('dashboard')
+
+    form = AdminAccountSettingsForm(request.user, request.POST or None)
+    if form.is_valid():
+        form.save()
+        request.user.username = form.cleaned_data['username']
+        request.user.save(update_fields=['username'])
+        update_session_auth_hash(request, request.user)
+        messages.success(request, 'Your username and password have been updated.')
+        return redirect('dashboard')
+
+    return render(request, 'shared/form.html', {
+        'form': form,
+        'title': 'Admin account settings',
+        'cancel_url': 'dashboard',
+    })
