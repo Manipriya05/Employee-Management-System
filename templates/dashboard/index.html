@@ -14,12 +14,13 @@
 {% if pending_leaves %}
 <section class="data-panel dashboard-pending-leaves" aria-labelledby="pending-leaves-heading">
   <div class="pending-leave-notice" role="status">
-    <div>
+    <span class="pending-leave-icon" aria-hidden="true">!</span>
+    <div class="pending-leave-copy">
       <p class="eyebrow">NEEDS REVIEW</p>
       <h2 id="pending-leaves-heading">{{ pending_leaves }} leave request{{ pending_leaves|pluralize }} awaiting your approval</h2>
       <p>Pending employee requests stay highlighted here until they are reviewed.</p>
     </div>
-    <a class="btn btn-primary" href="{% url 'leave_list' %}">Review requests</a>
+    <a class="btn btn-primary pending-leave-action" href="{% url 'leave_list' %}">Review requests <span aria-hidden="true">→</span></a>
   </div>
   <div class="table-responsive">
     <table class="table data-table">
