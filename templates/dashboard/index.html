@@ -11,23 +11,22 @@
   </div>
   <span class="date-stamp">{{ today|date:'d M Y' }}</span>
 </div>
-{% if pending_leaves %}
-<section class="data-panel dashboard-pending-leaves" aria-labelledby="pending-leaves-heading">
-  <div class="pending-leave-notice" role="status">
-    <span class="pending-leave-icon" aria-hidden="true">!</span>
-    <div class="pending-leave-copy">
-      <p class="eyebrow">NEEDS REVIEW</p>
-      <h2 id="pending-leaves-heading">{{ pending_leaves }} leave request{{ pending_leaves|pluralize }} awaiting your approval</h2>
-      <p>Pending employee requests stay highlighted here until they are reviewed.</p>
+{% if pending_count %}
+<section class="data-panel pending-alert" aria-labelledby="pending-alert-title">
+  <div class="pending-alert-banner" role="status">
+    <div class="pending-alert-copy">
+      <p class="pending-alert-label">NEEDS REVIEW</p>
+      <h2 class="pending-alert-title" id="pending-alert-title">{{ pending_count }} leave request{{ pending_count|pluralize }} awaiting your approval</h2>
+      <p class="pending-alert-description">Pending employee requests stay highlighted here until they are reviewed.</p>
     </div>
-    <a class="btn btn-primary pending-leave-action" href="{% url 'leave_list' %}">Review requests <span aria-hidden="true">→</span></a>
+    <a class="btn btn-primary pending-alert-btn" href="{% url 'leave_list' %}">Review requests <span aria-hidden="true">→</span></a>
   </div>
   <div class="table-responsive">
     <table class="table data-table">
       <thead><tr><th>EMPLOYEE</th><th>LEAVE TYPE</th><th>DATES</th><th>STATUS</th></tr></thead>
       <tbody>
-        {% for item in pending_leave_requests %}
-        <tr class="pending-leave-row">
+        {% for item in pending_requests %}
+        <tr class="pending-leave-row" data-pending-alert-row>
           <td><strong>{{ item.employee.user.get_full_name|default:item.employee.user.username }}</strong><small>{{ item.employee.employee_id }}</small></td>
           <td>{{ item.leave_type.name }}</td>
           <td>{{ item.start_date|date:'d M Y' }} – {{ item.end_date|date:'d M Y' }}</td>

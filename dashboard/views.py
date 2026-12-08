@@ -29,16 +29,19 @@ def dashboard(request):
 	available = Asset.objects.filter(
 		condition__in=[Asset.Condition.NEW, Asset.Condition.GOOD, Asset.Condition.FAIR],
 	).filter(~Exists(active_assignments)).count()
-	pending_leave_requests = LeaveRequest.objects.filter(
+	pending_requests = LeaveRequest.objects.filter(
 		status=LeaveRequest.Status.PENDING,
 	).select_related('employee__user', 'leave_type')
+	pending_count = pending_requests.count()
 	context = {
 		'now': now,
 		'today': now,
 		'employee_count': Employee.objects.count(),
 		'active_count': Employee.objects.filter(status=Employee.Status.ACTIVE).count(),
-		'pending_leaves': pending_leave_requests.count(),
-		'pending_leave_requests': pending_leave_requests,
+		'pending_leaves': pending_count,
+		'pending_count': pending_count,
+		'pending_requests': pending_requests,
+		'pending_leave_requests': pending_requests,
 		'approved_leaves': LeaveRequest.objects.filter(status=LeaveRequest.Status.APPROVED).count(),
 		'rejected_leaves': LeaveRequest.objects.filter(status=LeaveRequest.Status.REJECTED).count(),
 		'payroll_total': payroll_total,
