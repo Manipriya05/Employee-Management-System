@@ -28,7 +28,6 @@
       <a href="{% url 'payroll_list' %}" class="nav-link"><span class="nav-icon">＄</span>Pay and payslips</a>
       <a href="{% url 'asset_list' %}" class="nav-link"><span class="nav-icon">▣</span>Company assets</a>
       <a href="{% url 'employee_list' %}" class="nav-link"><span class="nav-icon">♙</span>{% if user.is_admin_or_hr %}Employees{% else %}Profile{% endif %}</a>
-      {% if user.is_admin_or_hr %}<a href="{% url 'department_list' %}" class="nav-link"><span class="nav-icon">▦</span>Departments</a>{% endif %}
     </nav>
     {% if user.is_admin_or_hr %}
     <div class="nav-caption nav-caption-spaced">REPORTS</div>
@@ -37,7 +36,6 @@
       <a href="{% url 'export_report' 'leaves' %}" class="nav-link"><span class="nav-icon">▤</span>Leave request list</a>
       <a href="{% url 'export_report' 'payroll' %}" class="nav-link"><span class="nav-icon">▤</span>Payroll list</a>
       <a href="{% url 'export_report' 'assets' %}" class="nav-link"><span class="nav-icon">▤</span>Asset list</a>
-      <a href="{% url 'export_report' 'departments' %}" class="nav-link"><span class="nav-icon">▤</span>Department list</a>
       <a href="{% url 'export_report' 'available-assets' %}" class="nav-link"><span class="nav-icon">▤</span>Available assets</a>
     </nav>
     {% endif %}

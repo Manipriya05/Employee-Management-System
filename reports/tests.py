@@ -47,7 +47,6 @@ class EmployeeReportTests(TestCase):
             'leaves',
             'payroll',
             'assets',
-            'departments',
             'available-assets',
         ):
             with self.subTest(report_type=report_type):
