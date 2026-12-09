@@ -149,23 +149,32 @@ class EmployeeLoginTests(TestCase):
         response = self.client.post(reverse('login'), {
             'username': self.employee.employee_id,
             'password': 'FreshPassword!842',
-        })
+        }, follow=True)
 
-        self.assertRedirects(response, reverse('dashboard'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'EMPLOYEE WORKSPACE')
 
     def test_employee_can_login_with_username(self):
         response = self.client.post(reverse('login'), {
             'username': self.user.username,
             'password': 'FreshPassword!842',
-        })
+        }, follow=True)
 
-        self.assertRedirects(response, reverse('dashboard'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'EMPLOYEE WORKSPACE')
 
-    def test_employee_password_change_updates_saved_login_password(self):
+    def test_employee_can_login_with_case_insensitive_employee_id(self):
+        response = self.client.post(reverse('login'), {
+            'username': self.employee.employee_id.lower(),
+            'password': 'FreshPassword!842',
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'EMPLOYEE WORKSPACE')
+
+    def test_employee_password_change_updates_hashed_user_password(self):
         self.user.set_password('FreshPassword!842')
         self.user.save()
-        self.employee.login_password = 'FreshPassword!842'
-        self.employee.save(update_fields=['login_password'])
         self.client.force_login(self.user)
 
         response = self.client.post(reverse('password_change'), {
@@ -176,9 +185,65 @@ class EmployeeLoginTests(TestCase):
 
         self.assertRedirects(response, reverse('dashboard'))
         self.user.refresh_from_db()
-        self.employee.refresh_from_db()
         self.assertTrue(self.user.check_password('UpdatedPassword!945'))
-        self.assertEqual(self.employee.login_password, 'UpdatedPassword!945')
+
+    def test_admin_can_login_and_access_admin_dashboard(self):
+        admin = User.objects.create_superuser(
+            username='root.admin',
+            password='OldAdmin!783',
+        )
+
+        response = self.client.post(reverse('login'), {
+            'username': admin.username,
+            'password': 'OldAdmin!783',
+        }, follow=True)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.wsgi_request.user.is_authenticated)
+        self.assertEqual(response.wsgi_request.user.pk, admin.pk)
+        self.assertContains(response, 'Welcome,')
+        self.assertEqual(self.client.get(reverse('admin:index')).status_code, 200)
+
+    def test_employee_role_without_profile_cannot_login(self):
+        User.objects.create_user(
+            username='orphan.employee',
+            password='FreshPassword!842',
+            role=User.Role.EMPLOYEE,
+        )
+
+        response = self.client.post(reverse('login'), {
+            'username': 'orphan.employee',
+            'password': 'FreshPassword!842',
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'not linked to an employee record')
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+
+    def test_invalid_credentials_show_form_error(self):
+        response = self.client.post(reverse('login'), {
+            'username': 'employee.one',
+            'password': 'IncorrectPassword!123',
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'username or password was not recognized')
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+
+    def test_logout_clears_authenticated_session(self):
+        self.client.force_login(self.user)
+
+        response = self.client.post(reverse('logout'), follow=True)
+
+        self.assertRedirects(response, reverse('login'))
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+
+    def test_employee_cannot_open_admin_employee_creation_page(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse('employee_create'))
+
+        self.assertEqual(response.status_code, 403)
 
     def test_inactive_employee_cannot_login(self):
         self.employee.status = Employee.Status.INACTIVE

@@ -104,7 +104,6 @@ class Command(BaseCommand):
                     phone=fields.get('phone', ''),
                     address=fields.get('address', ''),
                     emergency_contact=fields.get('emergency_contact', ''),
-                    login_password=fields.get('login_password', ''),
                 )
                 restored_employees += 1
 

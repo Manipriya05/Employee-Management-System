@@ -6,6 +6,7 @@ from django.urls import reverse
 from accounts.models import User
 from departments.models import Department, Designation
 from employees.models import Employee
+from .forms import PayrollForm, SalaryStructureForm
 from .models import Payroll, SalaryStructure
 
 
@@ -28,6 +29,49 @@ class SalaryDetailsVisibilityTests(TestCase):
             designation=designation,
             joined_on=date(2024, 1, 15),
         )
+
+    def test_payslip_download_requires_authentication(self):
+        payroll = Payroll.objects.create(
+            employee=self.employee,
+            year=2026,
+            month=12,
+        )
+
+        response = self.client.get(reverse('payslip_download', args=[payroll.pk]))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('login'), response.url)
+
+    def test_salary_and_payroll_forms_validate_amounts_and_periods(self):
+        salary_form = SalaryStructureForm(data={
+            'employee': self.employee.pk,
+            'basic': '100.00',
+            'other_deductions': '101.00',
+        })
+        negative_salary_form = SalaryStructureForm(data={
+            'employee': self.employee.pk,
+            'basic': '-1.00',
+            'other_deductions': '0.00',
+        })
+        payroll_form = PayrollForm(
+            data={
+                'employee': self.employee.pk,
+                'basic': '500.00',
+                'other_deductions': '501.00',
+                'year': '2026',
+                'month': '13',
+                'period_date': '',
+            },
+            include_salary_fields=True,
+        )
+
+        self.assertFalse(salary_form.is_valid())
+        self.assertIn('other_deductions', salary_form.errors)
+        self.assertFalse(negative_salary_form.is_valid())
+        self.assertIn('basic', negative_salary_form.errors)
+        self.assertFalse(payroll_form.is_valid())
+        self.assertIn('month', payroll_form.errors)
+        self.assertIn('other_deductions', payroll_form.errors)
 
     def test_saved_salary_details_are_displayed_on_payroll_page(self):
         self.client.force_login(self.hr_user)

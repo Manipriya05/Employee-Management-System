@@ -16,7 +16,6 @@ class Employee(models.Model):
 	phone = models.CharField(max_length=30, blank=True)
 	address = models.TextField(blank=True)
 	emergency_contact = models.CharField(max_length=100, blank=True)
-	login_password = models.CharField(max_length=128, blank=True)
 
 	class Meta:
 		ordering = ['employee_id']

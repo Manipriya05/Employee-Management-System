@@ -33,6 +33,39 @@
     {% if user.is_admin_or_hr %}<div class="profile-field"><span>USERNAME</span><strong>{{ employee.user.username }}</strong></div>{% endif %}
   </div>
 </section>
+{% if generated_password and user.is_admin_or_hr %}
+<section class="alert alert-success" aria-labelledby="generated-password-title">
+  <h2 id="generated-password-title">Generated employee password</h2>
+  <p>Copy this password now. It will not be shown again after leaving this page.</p>
+  <div class="d-flex align-items-center gap-2">
+    <input class="form-control" id="generated-password" type="text" value="{{ generated_password }}" readonly autocomplete="off" aria-label="Generated employee password">
+    <button class="btn btn-primary" id="copy-generated-password" type="button">Copy password</button>
+  </div>
+  <p id="password-copy-status" role="status" aria-live="polite"></p>
+</section>
+<script>
+  (function () {
+    const button = document.getElementById('copy-generated-password');
+    const password = document.getElementById('generated-password');
+    const status = document.getElementById('password-copy-status');
+    button.addEventListener('click', function () {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) {
+        password.focus();
+        password.select();
+        status.textContent = 'Select and copy the password manually.';
+        return;
+      }
+      navigator.clipboard.writeText(password.value).then(function () {
+        status.textContent = 'Password copied.';
+      }, function () {
+        password.focus();
+        password.select();
+        status.textContent = 'Copy unavailable. Select and copy the password manually.';
+      });
+    });
+  })();
+</script>
+{% endif %}
 {% if user.is_admin_or_hr %}
 <a class="text-link back-link" href="{% url 'employee_list' %}">← Back to employees</a>
 {% else %}

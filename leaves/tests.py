@@ -246,3 +246,28 @@ class MonthlyLeaveBalanceTests(TestCase):
             leave_summary(self.employee, self.casual_leave, today=date(2026, 12, 31))['left'],
             0.5,
         )
+
+    def test_employee_can_apply_and_hr_can_reject_leave_request(self):
+        self.client.force_login(self.employee.user)
+        response = self.client.post(reverse('leave_apply'), {
+            'leave_type': self.casual_leave.pk,
+            'start_date': '2026-12-10',
+            'end_date': '2026-12-10',
+            'duration': LeaveRequest.Duration.HALF_DAY,
+            'reason': 'Medical appointment',
+        })
+
+        self.assertEqual(response.status_code, 302)
+        leave = LeaveRequest.objects.get(employee=self.employee)
+        self.assertEqual(leave.status, LeaveRequest.Status.PENDING)
+
+        hr = User.objects.create_user(username='leave.reviewer', role=User.Role.HR)
+        self.client.force_login(hr)
+        response = self.client.post(
+            reverse('leave_review', args=[leave.pk, 'reject'])
+        )
+
+        self.assertRedirects(response, reverse('leave_list'))
+        leave.refresh_from_db()
+        self.assertEqual(leave.status, LeaveRequest.Status.REJECTED)
+        self.assertEqual(leave.reviewer, hr)

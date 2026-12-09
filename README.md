@@ -37,25 +37,27 @@ python manage.py runserver
 
 Open `http://127.0.0.1:8000/` and sign in with the superuser created above. The default database is SQLite, so local development needs no database server. The built-in Django development server is for local development only.
 
-## MySQL configuration
+## PostgreSQL configuration
 
-Install and start MySQL, then create a database using a MySQL client:
+Install and start PostgreSQL, then create a database using `psql`:
 
 ```sql
-CREATE DATABASE peopleops CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE peopleops;
 ```
 
 Set these values in `.env` (the Django settings load it at startup):
 
 ```dotenv
 DB_NAME=peopleops
-DB_USER=your_mysql_user
-DB_PASSWORD=your_mysql_password
+DB_USER=your_postgres_user
+DB_PASSWORD=your_postgres_password
 DB_HOST=127.0.0.1
-DB_PORT=3306
+DB_PORT=5432
 ```
 
-Run `python manage.py migrate` after changing the database configuration. PyMySQL provides the MySQL driver without a separate native Windows build toolchain.
+Set `DB_PORT` to your PostgreSQL server port (normally `5432`). The project uses the `psycopg` driver. Alternatively, set `DATABASE_URL` to a PostgreSQL connection URL. Run `python manage.py migrate` after changing the database configuration.
+
+When upgrading an existing database, `python manage.py migrate` clears and removes the legacy plaintext employee-password field and allows designation names to be unique within each department. Employee, user, and designation records are preserved. Back up the database before applying migrations.
 
 ## First use
 

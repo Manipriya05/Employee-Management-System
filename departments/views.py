@@ -11,7 +11,10 @@ from .models import Department, Designation
 
 @role_required(User.Role.ADMIN, User.Role.HR)
 def department_list(request):
-	return render(request, 'departments/list.html', {'departments': Department.objects.all(), 'designations': Designation.objects.select_related('department')})
+	return render(request, 'departments/list.html', {
+		'departments': Department.objects.prefetch_related('designations'),
+		'designations': Designation.objects.select_related('department'),
+	})
 
 
 @role_required(User.Role.ADMIN, User.Role.HR)

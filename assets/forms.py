@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django import forms
 
 from employees.models import Employee
@@ -5,6 +7,13 @@ from .models import Asset, AssetAssignment, AssetMaintenance
 
 
 class AssetForm(forms.ModelForm):
+    purchase_cost = forms.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal('0'),
+        label='Purchase cost (₹)',
+    )
+
     class Meta:
         model = Asset
         fields = ['name', 'category', 'description', 'purchase_date', 'purchase_cost', 'condition']
@@ -30,6 +39,12 @@ class AssetAssignmentForm(forms.ModelForm):
 
 
 class AssetMaintenanceForm(forms.ModelForm):
+    cost = forms.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal('0'),
+    )
+
     class Meta:
         model = AssetMaintenance
         fields = ['asset', 'description', 'cost', 'completed_at']

@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block title %}Departments{% endblock %}
+{% block breadcrumb %}Departments{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><p class="eyebrow">ORGANIZATION</p><h1>Departments and roles</h1><p class="subheading">Manage company departments and the job roles assigned to them.</p></div>
+  <div class="heading-actions"><a class="btn btn-light" href="{% url 'designation_create' %}">＋ Add role</a><a class="btn btn-primary" href="{% url 'department_create' %}">＋ Add department</a></div>
+</div>
+<section class="data-panel mb-4">
+  <div class="panel-heading"><div><p class="eyebrow">ORGANIZATION</p><h2>Departments</h2></div></div>
+  <div class="table-responsive">
+    <table class="table data-table">
+      <thead><tr><th>DEPARTMENT</th><th>CODE</th><th>ROLES</th><th></th></tr></thead>
+      <tbody>
+        {% for department in departments %}
+        <tr>
+          <td><strong>{{ department.name }}</strong><small>{{ department.description|default:'No description' }}</small></td>
+          <td>{{ department.code }}</td>
+          <td>{% for designation in department.designations.all %}{{ designation.name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+          <td class="text-end"><a class="table-action" href="{% url 'department_update' department.pk %}" aria-label="Edit {{ department.name }}">Edit</a>{% if user.is_superuser or user.role == 'ADMIN' %}<a class="table-action danger-action" href="{% url 'department_delete' department.pk %}" aria-label="Delete {{ department.name }}">Delete</a>{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4" class="empty-state">No departments are configured yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+<section class="data-panel">
+  <div class="panel-heading"><div><p class="eyebrow">JOB ROLES</p><h2>Designations</h2></div></div>
+  <div class="table-responsive">
+    <table class="table data-table">
+      <thead><tr><th>ROLE</th><th>DEPARTMENT</th><th>DESCRIPTION</th><th></th></tr></thead>
+      <tbody>
+        {% for designation in designations %}
+        <tr>
+          <td><strong>{{ designation.name }}</strong></td>
+          <td>{{ designation.department.name }}</td>
+          <td>{{ designation.description|default:'—' }}</td>
+          <td class="text-end"><a class="table-action" href="{% url 'designation_update' designation.pk %}" aria-label="Edit {{ designation.name }}">Edit</a>{% if user.is_superuser or user.role == 'ADMIN' %}<a class="table-action danger-action" href="{% url 'designation_delete' designation.pk %}" aria-label="Delete {{ designation.name }}">Delete</a>{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4" class="empty-state">No designations are configured yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

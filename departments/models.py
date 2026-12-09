@@ -15,21 +15,18 @@ class Department(models.Model):
 
 
 class Designation(models.Model):
-	ALLOWED_NAMES = (
-		'Web Developer',
-		'Software Developer',
-		'Software Engineer',
-		'Business Analyst',
-		'Software Testing',
-	)
-
 	department = models.ForeignKey(Department, on_delete=models.PROTECT, related_name='designations')
-	name = models.CharField(max_length=100, choices=[(name, name) for name in ALLOWED_NAMES])
+	name = models.CharField(max_length=100)
 	description = models.TextField(blank=True)
 
 	class Meta:
 		ordering = ['name']
-		constraints = [models.UniqueConstraint(fields=['name'], name='unique_designation_name')]
+		constraints = [
+			models.UniqueConstraint(
+				fields=['department', 'name'],
+				name='unique_department_designation',
+			),
+		]
 
 	def __str__(self):
 		return self.name

@@ -7,8 +7,59 @@
   {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
   {% for field in form %}
     {% if field.is_hidden %}{{ field }}
-    {% else %}<div class="mb-3 {% if field.field.widget.input_type == 'checkbox' %}form-check{% endif %}">{% if field.field.widget.input_type == 'checkbox' %}{{ field }}<label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{% else %}<label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% endif %}{% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}{% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}</div>{% endif %}
+    {% else %}<div class="mb-3 {% if field.field.widget.input_type == 'checkbox' %}form-check{% endif %}">{% if field.field.widget.input_type == 'checkbox' %}{{ field }}<label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{% else %}<label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{% if show_password_tools and field.name == 'password' %}<div class="d-flex align-items-center gap-2">{{ field }}<button class="btn btn-light" id="generate-password" type="button">Generate Password</button><button class="btn btn-light" id="copy-password" type="button">Copy</button></div><p id="password-tool-status" class="form-text" role="status" aria-live="polite"></p>{% else %}{{ field }}{% endif %}{% endif %}{% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}{% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}</div>{% endif %}
   {% endfor %}
+  {% if show_password_tools %}
+    <input id="password-generated" type="hidden" name="password_generated" value="">
+    <script>
+      (function () {
+        const passwordInput = document.getElementById('id_password');
+        const generatedInput = document.getElementById('password-generated');
+        const status = document.getElementById('password-tool-status');
+        const characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+        document.getElementById('generate-password').addEventListener('click', function () {
+          if (!window.crypto || !window.crypto.getRandomValues) {
+            status.textContent = 'Secure password generation is unavailable in this browser.';
+            return;
+          }
+          const randomValues = new Uint8Array(32);
+          window.crypto.getRandomValues(randomValues);
+          passwordInput.value = Array.from(
+            randomValues,
+            function (value) { return characters[value % characters.length]; }
+          ).join('');
+          passwordInput.type = 'text';
+          generatedInput.value = '1';
+          status.textContent = 'A secure password was generated.';
+        });
+
+        passwordInput.addEventListener('input', function () {
+          generatedInput.value = '';
+        });
+
+        document.getElementById('copy-password').addEventListener('click', function () {
+          if (!passwordInput.value) {
+            status.textContent = 'Enter or generate a password first.';
+            return;
+          }
+          if (!navigator.clipboard || !navigator.clipboard.writeText) {
+            passwordInput.focus();
+            passwordInput.select();
+            status.textContent = 'Select and copy the password manually.';
+            return;
+          }
+          navigator.clipboard.writeText(passwordInput.value).then(function () {
+            status.textContent = 'Password copied.';
+          }, function () {
+            passwordInput.focus();
+            passwordInput.select();
+            status.textContent = 'Copy unavailable. Select and copy the password manually.';
+          });
+        });
+      })();
+    </script>
+  {% endif %}
   <div class="form-actions"><a class="btn btn-light" href="{% if cancel_url_args %}{% url cancel_url cancel_url_args.0 %}{% else %}{% url cancel_url %}{% endif %}">Cancel</a><button class="btn btn-primary" type="submit">{% if title == 'Apply for leave' %}Apply leave{% else %}Save{% endif %}</button></div>
 </form></section>
 {% endblock %}

@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models.deletion import ProtectedError
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -54,8 +55,26 @@ def employee_create(request):
 			request,
 			f"Employee created successfully. Username: {employee.user.username}",
 		)
+		if form.generated_password:
+			response = render(
+				request,
+				'employees/detail.html',
+				{
+					'employee': employee,
+					'generated_password': form.generated_password,
+				},
+			)
+			response['Cache-Control'] = 'no-store'
+			return response
 		return redirect('employee_detail', pk=employee.pk)
-	return render(request, 'shared/form.html', {'form': form, 'title': 'Add employee', 'cancel_url': 'employee_list'})
+	response = render(request, 'shared/form.html', {
+		'form': form,
+		'title': 'Add employee',
+		'cancel_url': 'employee_list',
+		'show_password_tools': True,
+	})
+	response['Cache-Control'] = 'no-store'
+	return response
 
 
 @role_required(User.Role.ADMIN, User.Role.HR)
@@ -75,7 +94,10 @@ def employee_delete(request, pk):
 	employee = get_object_or_404(Employee, pk=pk)
 	if request.method == 'POST':
 		try:
-			employee.delete()
+			with transaction.atomic():
+				user = employee.user
+				employee.delete()
+				user.delete()
 			log_activity(request.user, 'Deleted employee', employee)
 			messages.success(request, 'Employee and linked login were deleted.')
 		except ProtectedError:

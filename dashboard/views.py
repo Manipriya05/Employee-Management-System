@@ -1,4 +1,5 @@
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.db.models import Exists, OuterRef, Sum
 from django.shortcuts import render
 from django.utils import timezone
@@ -13,7 +14,9 @@ from .models import ActivityLog
 @login_required
 def dashboard(request):
 	employee = getattr(request.user, 'employee_profile', None)
-	if employee and not request.user.is_admin_or_hr:
+	if not request.user.is_admin_or_hr:
+		if employee is None:
+			raise PermissionDenied
 		context = {
 			'employee': employee,
 			'leave_requests': LeaveRequest.objects.filter(employee=employee)[:5],

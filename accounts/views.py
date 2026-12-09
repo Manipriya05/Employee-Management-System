@@ -14,12 +14,24 @@ from employees.models import Employee
 
 
 class EmployeeAuthenticationForm(AuthenticationForm):
-    username = AuthenticationForm.base_fields['username']
-    username.label = 'Username or employee ID'
+    error_messages = {
+        **AuthenticationForm.error_messages,
+        'invalid_login': 'The username or password was not recognized.',
+    }
+    username = forms.CharField(
+        max_length=254,
+        label='Username or employee ID',
+        widget=forms.TextInput(attrs={'autofocus': True}),
+    )
 
     def confirm_login_allowed(self, user):
         super().confirm_login_allowed(user)
         employee = getattr(user, 'employee_profile', None)
+        if user.role == User.Role.EMPLOYEE and employee is None:
+            raise forms.ValidationError(
+                'This employee account is not linked to an employee record.',
+                code='missing_employee_profile',
+            )
         if employee and employee.status == Employee.Status.INACTIVE:
             raise forms.ValidationError(
                 'This employee account is inactive.',
@@ -31,16 +43,18 @@ class EmployeeAuthenticationForm(AuthenticationForm):
         password = self.cleaned_data.get('password')
 
         if identifier and password:
-            from accounts.models import User
-
-            login_user = None
-            employee = Employee.objects.select_related('user').filter(
-                employee_id__iexact=identifier
-            ).first()
-            if employee:
-                login_user = employee.user
-            else:
-                login_user = User.objects.filter(username__iexact=identifier).first()
+            login_user = User.objects.filter(username=identifier).first()
+            if login_user is None:
+                matching_employees = list(
+                    Employee.objects.select_related('user')
+                    .filter(employee_id__iexact=identifier)[:2]
+                )
+                if len(matching_employees) == 1:
+                    login_user = matching_employees[0].user
+                elif not matching_employees:
+                    matching_users = list(User.objects.filter(username__iexact=identifier)[:2])
+                    if len(matching_users) == 1:
+                        login_user = matching_users[0]
 
             username = login_user.username if login_user else identifier
             self.user_cache = authenticate(
@@ -66,10 +80,6 @@ class AccountPasswordChangeView(PasswordChangeView):
 
     def form_valid(self, form):
         response = super().form_valid(form)
-        employee = getattr(self.request.user, 'employee_profile', None)
-        if employee:
-            employee.login_password = form.cleaned_data['new_password1']
-            employee.save(update_fields=['login_password'])
         messages.success(self.request, 'Your password has been updated.')
         return response
 

@@ -7,6 +7,17 @@ from .models import Payroll, SalaryStructure
 
 
 class SalaryStructureForm(forms.ModelForm):
+    basic = forms.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal('0'),
+    )
+    other_deductions = forms.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal('0'),
+    )
+
     class Meta:
         model = SalaryStructure
         fields = ['employee', 'basic', 'other_deductions']
@@ -14,6 +25,17 @@ class SalaryStructureForm(forms.ModelForm):
             'basic': 'Basic salary (₹)',
             'other_deductions': 'Other deductions (₹)',
         }
+
+    def clean(self):
+        cleaned_data = super().clean()
+        basic = cleaned_data.get('basic')
+        deductions = cleaned_data.get('other_deductions')
+        if basic is not None and deductions is not None and deductions > basic:
+            self.add_error(
+                'other_deductions',
+                'Deductions cannot exceed the basic salary.',
+            )
+        return cleaned_data
 
 
 class PayrollForm(forms.ModelForm):
@@ -31,6 +53,16 @@ class PayrollForm(forms.ModelForm):
         min_value=0,
         initial=Decimal('0.00'),
         required=False,
+    )
+    year = forms.IntegerField(
+        min_value=2000,
+        max_value=2100,
+        widget=forms.NumberInput(attrs={'min': 2000, 'max': 2100}),
+    )
+    month = forms.IntegerField(
+        min_value=1,
+        max_value=12,
+        widget=forms.NumberInput(attrs={'min': 1, 'max': 12}),
     )
 
     class Meta:
@@ -58,6 +90,14 @@ class PayrollForm(forms.ModelForm):
         if period_date:
             cleaned_data['year'] = period_date.year
             cleaned_data['month'] = period_date.month
+        if self.include_salary_fields:
+            basic = cleaned_data.get('basic')
+            deductions = cleaned_data.get('other_deductions')
+            if basic is not None and deductions is not None and deductions > basic:
+                self.add_error(
+                    'other_deductions',
+                    'Deductions cannot exceed the basic salary.',
+                )
         return cleaned_data
 
     def clean_employee(self):

@@ -15,6 +15,7 @@ from dashboard.utils import log_activity
 from employees.models import Employee
 from .forms import PayrollForm, SalaryStructureForm
 from .models import Payroll, Payslip, SalaryStructure
+from reports.utils import write_csv_row
 
 
 @login_required
@@ -119,6 +120,7 @@ def payroll_mark_paid(request, pk):
 	return redirect('payroll_list')
 
 
+@login_required
 def payslip_download(request, pk):
 	payroll = get_object_or_404(Payroll.objects.select_related('employee__user'), pk=pk)
 	if not request.user.is_admin_or_hr and payroll.employee.user_id != request.user.id:
@@ -127,13 +129,13 @@ def payslip_download(request, pk):
 	response = HttpResponse(content_type='text/csv; charset=utf-8')
 	response['Content-Disposition'] = f'attachment; filename="payslip-{payslip.reference}.csv"'
 	writer = csv.writer(response)
-	writer.writerow(['Payslip', payslip.reference])
-	writer.writerow(['Employee', payroll.employee.user.get_full_name()])
-	writer.writerow(['Employee ID', payroll.employee.employee_id])
-	writer.writerow(['Period', payroll.period_date.strftime('%A, %d %B %Y') if payroll.period_date else f'{payroll.year}-{payroll.month:02d}'])
-	writer.writerow(['Basic', payroll.basic])
-	writer.writerow(['Gross', payroll.gross])
-	writer.writerow(['Deductions', payroll.deductions])
-	writer.writerow(['Net pay', payroll.net])
-	writer.writerow(['Status', payroll.get_status_display()])
+	write_csv_row(writer, ['Payslip', payslip.reference])
+	write_csv_row(writer, ['Employee', payroll.employee.user.get_full_name()])
+	write_csv_row(writer, ['Employee ID', payroll.employee.employee_id])
+	write_csv_row(writer, ['Period', payroll.period_date.strftime('%A, %d %B %Y') if payroll.period_date else f'{payroll.year}-{payroll.month:02d}'])
+	write_csv_row(writer, ['Basic', payroll.basic])
+	write_csv_row(writer, ['Gross', payroll.gross])
+	write_csv_row(writer, ['Deductions', payroll.deductions])
+	write_csv_row(writer, ['Net pay', payroll.net])
+	write_csv_row(writer, ['Status', payroll.get_status_display()])
 	return response
