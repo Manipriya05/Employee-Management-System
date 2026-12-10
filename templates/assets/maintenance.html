@@ -1,13 +1,36 @@
 {% extends 'base.html' %}
 {% load humanize %}
-{% block title %}Asset maintenance{% endblock %}
-{% block breadcrumb %}Company assets / Maintenance{% endblock %}
+{% block title %}Maintenance records{% endblock %}
+{% block breadcrumb %}Company assets / Maintenance records{% endblock %}
 {% block content %}
 <div class="page-heading">
-  <div><p class="eyebrow">EQUIPMENT AND INVENTORY</p><h1>Maintenance records</h1><p class="subheading">View repairs and service work for company assets.</p></div>
-  <a class="btn btn-primary" href="{% url 'maintenance_create' %}">＋ Record maintenance</a>
+  <div><p class="eyebrow">EQUIPMENT AND INVENTORY</p><h1>Maintenance records</h1><p class="subheading">Track asset assignments and repair or service work.</p></div>
+  <div class="heading-actions"><a class="btn btn-light" href="{% url 'assignment_create' %}">＋ Assign asset</a><a class="btn btn-primary" href="{% url 'maintenance_create' %}">＋ Record maintenance</a></div>
 </div>
 <section class="data-panel">
+  <div class="p-3"><h2 class="h5 mb-1">Asset assignments</h2><p class="text-muted mb-0">Current and previous employee handovers.</p></div>
+  <div class="table-responsive">
+    <table class="table data-table">
+      <thead><tr><th>ASSET NAME</th><th>CATEGORY</th><th>EMPLOYEE NAME</th><th>HANDOVER DATE</th><th>STATUS</th><th></th></tr></thead>
+      <tbody>
+        {% for item in assignments %}
+        <tr>
+          <td><strong>{{ item.asset.name }}</strong><small>{{ item.asset.asset_id }}</small></td>
+          <td>{{ item.asset.category.name }}</td>
+          <td>{{ item.employee.user.get_full_name|default:item.employee.user.username }}<small>{{ item.employee.employee_id }}</small></td>
+          <td>{{ item.handover_date|default:item.assigned_at|date:'d M Y' }}</td>
+          <td>{% if item.returned_at %}<span class="status-pill status-approved">Returned</span>{% else %}<span class="status-pill status-pending">Assigned</span>{% endif %}</td>
+          <td class="text-end">{% if not item.returned_at %}<form method="post" action="{% url 'assignment_return' item.pk %}" class="inline-form">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">Record return</button></form>{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="empty-state">No assets have been assigned yet.<br><a class="btn btn-sm btn-light" href="{% url 'assignment_create' %}">Assign an asset</a></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+<section class="data-panel mt-4">
+  <div class="p-3"><h2 class="h5 mb-1">Repair and service history</h2><p class="text-muted mb-0">Existing maintenance history for company assets.</p></div>
   <div class="table-responsive">
     <table class="table data-table">
       <thead><tr><th>ASSET</th><th>REPORTED</th><th>DETAILS</th><th>COST</th><th>COMPLETED</th></tr></thead>

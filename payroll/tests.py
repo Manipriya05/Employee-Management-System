@@ -58,9 +58,7 @@ class SalaryDetailsVisibilityTests(TestCase):
                 'employee': self.employee.pk,
                 'basic': '500.00',
                 'other_deductions': '501.00',
-                'year': '2026',
-                'month': '13',
-                'period_date': '',
+                'period_date': 'not-a-date',
             },
             include_salary_fields=True,
         )
@@ -70,8 +68,12 @@ class SalaryDetailsVisibilityTests(TestCase):
         self.assertFalse(negative_salary_form.is_valid())
         self.assertIn('basic', negative_salary_form.errors)
         self.assertFalse(payroll_form.is_valid())
-        self.assertIn('month', payroll_form.errors)
+        self.assertIn('period_date', payroll_form.errors)
         self.assertIn('other_deductions', payroll_form.errors)
+        self.assertNotIn('year', payroll_form.fields)
+        self.assertNotIn('month', payroll_form.fields)
+        self.assertEqual(payroll_form.fields['basic'].widget.input_type, 'text')
+        self.assertEqual(payroll_form.fields['other_deductions'].widget.input_type, 'text')
 
     def test_saved_salary_details_are_displayed_on_payroll_page(self):
         self.client.force_login(self.hr_user)
@@ -116,8 +118,6 @@ class SalaryDetailsVisibilityTests(TestCase):
             'employee': self.employee.pk,
             'basic': '6000.00',
             'other_deductions': '100.00',
-            'year': '2025',
-            'month': '2',
             'period_date': '2025-02-01',
         })
 
@@ -129,6 +129,7 @@ class SalaryDetailsVisibilityTests(TestCase):
         self.assertEqual(payroll.basic, 6000)
         self.assertEqual(payroll.deductions, 100)
         self.assertEqual(payroll.net, 5900)
+        self.assertEqual((payroll.year, payroll.month), (2025, 2))
 
         response = self.client.get(reverse('payroll_list'))
         self.assertContains(response, 'Monthly salary for all employees')
@@ -215,8 +216,6 @@ class SalaryDetailsVisibilityTests(TestCase):
             'employee': self.employee.pk,
             'basic': '9000.00',
             'other_deductions': '0.00',
-            'year': '2025',
-            'month': '2',
             'period_date': '2025-02-01',
         })
 

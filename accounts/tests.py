@@ -56,6 +56,47 @@ class PasswordChangeTests(TestCase):
         self.assertEqual(admin.username, 'new.admin')
         self.assertTrue(admin.check_password('NewAdmin!842'))
 
+    def test_admin_can_change_own_password_from_change_password_page(self):
+        admin = User.objects.create_superuser(
+            username='password.admin',
+            password='OldAdmin!783',
+        )
+        self.client.force_login(admin)
+
+        response = self.client.post(reverse('password_change'), {
+            'old_password': 'OldAdmin!783',
+            'new_password1': 'UpdatedAdmin!945',
+            'new_password2': 'UpdatedAdmin!945',
+        })
+
+        self.assertRedirects(response, reverse('dashboard'))
+        admin.refresh_from_db()
+        self.assertTrue(admin.check_password('UpdatedAdmin!945'))
+        self.assertContains(self.client.get(reverse('dashboard')), 'Change password')
+
+    def test_employee_cannot_change_another_users_admin_password(self):
+        admin = User.objects.create_superuser(
+            username='protected.admin',
+            password='OldAdmin!783',
+        )
+        employee = User.objects.create_user(
+            username='password.employee',
+            password='EmployeePassword!123',
+            role=User.Role.EMPLOYEE,
+        )
+        self.client.force_login(employee)
+
+        response = self.client.post(reverse('password_change'), {
+            'old_password': 'OldAdmin!783',
+            'new_password1': 'UpdatedAdmin!945',
+            'new_password2': 'UpdatedAdmin!945',
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'old password was entered incorrectly')
+        admin.refresh_from_db()
+        self.assertTrue(admin.check_password('OldAdmin!783'))
+
     def test_admin_username_must_be_unique(self):
         admin = User.objects.create_superuser(
             username='root.admin',

@@ -45,6 +45,7 @@ class PayrollForm(forms.ModelForm):
         decimal_places=2,
         min_value=0,
         required=False,
+        widget=forms.TextInput(),
     )
     other_deductions = forms.DecimalField(
         label='Other deductions (₹)',
@@ -53,31 +54,21 @@ class PayrollForm(forms.ModelForm):
         min_value=0,
         initial=Decimal('0.00'),
         required=False,
-    )
-    year = forms.IntegerField(
-        min_value=2000,
-        max_value=2100,
-        widget=forms.NumberInput(attrs={'min': 2000, 'max': 2100}),
-    )
-    month = forms.IntegerField(
-        min_value=1,
-        max_value=12,
-        widget=forms.NumberInput(attrs={'min': 1, 'max': 12}),
+        widget=forms.TextInput(),
     )
 
     class Meta:
         model = Payroll
-        fields = ['employee', 'basic', 'other_deductions', 'year', 'month', 'period_date']
+        fields = ['employee', 'basic', 'other_deductions', 'period_date']
         labels = {'period_date': 'Date'}
         widgets = {
-            'year': forms.NumberInput(attrs={'min': 2000, 'max': 2100}),
-            'month': forms.NumberInput(attrs={'min': 1, 'max': 12}),
             'period_date': forms.DateInput(attrs={'type': 'date'}),
         }
 
     def __init__(self, *args, include_salary_fields=False, **kwargs):
         self.include_salary_fields = include_salary_fields
         super().__init__(*args, **kwargs)
+        self.fields['period_date'].required = True
         if self.include_salary_fields:
             self.fields['basic'].required = True
         else:
@@ -90,6 +81,15 @@ class PayrollForm(forms.ModelForm):
         if period_date:
             cleaned_data['year'] = period_date.year
             cleaned_data['month'] = period_date.month
+            self.instance.year = period_date.year
+            self.instance.month = period_date.month
+            employee = cleaned_data.get('employee')
+            if employee and Payroll.objects.filter(
+                employee=employee,
+                year=period_date.year,
+                month=period_date.month,
+            ).exclude(pk=self.instance.pk).exists():
+                self.add_error('period_date', 'A salary record already exists for this employee and month.')
         if self.include_salary_fields:
             basic = cleaned_data.get('basic')
             deductions = cleaned_data.get('other_deductions')
@@ -108,6 +108,8 @@ class PayrollForm(forms.ModelForm):
 
     def save(self, commit=True):
         payroll = super().save(commit=False)
+        payroll.year = self.cleaned_data['period_date'].year
+        payroll.month = self.cleaned_data['period_date'].month
         if self.include_salary_fields:
             SalaryStructure.objects.update_or_create(
                 employee=payroll.employee,

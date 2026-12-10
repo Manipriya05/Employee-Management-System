@@ -53,6 +53,7 @@ class AssetAssignment(models.Model):
 	asset = models.ForeignKey(Asset, on_delete=models.PROTECT, related_name='assignments')
 	employee = models.ForeignKey('employees.Employee', on_delete=models.PROTECT, related_name='asset_assignments')
 	assigned_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='asset_assignments_made')
+	handover_date = models.DateField(null=True, blank=True)
 	assigned_at = models.DateTimeField(auto_now_add=True)
 	returned_at = models.DateTimeField(null=True, blank=True)
 	notes = models.TextField(blank=True)

@@ -42,7 +42,7 @@
     <div class="panel-heading"><div><p class="eyebrow">EQUIPMENT</p><h2>Assigned to me</h2></div></div>
     <div class="simple-list">
       {% for assignment in assignments %}
-      <div class="simple-list-item"><span class="asset-bullet">▣</span><div><strong>{{ assignment.asset.name }}</strong><small>{{ assignment.asset.asset_id }} · Assigned {{ assignment.assigned_at|date:'d M Y' }}</small></div></div>
+      <div class="simple-list-item"><span class="asset-bullet">▣</span><div><strong>{{ assignment.asset.name }}</strong><small>{{ assignment.asset.asset_id }} · Assigned {{ assignment.handover_date|default:assignment.assigned_at|date:'d M Y' }}</small></div></div>
       {% empty %}
       <p class="empty-state">No equipment is assigned to you right now.</p>
       {% endfor %}

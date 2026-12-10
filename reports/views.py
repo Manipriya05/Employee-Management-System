@@ -32,14 +32,22 @@ def export_report(request, report_type):
 		for payroll in Payroll.objects.select_related('employee__user'):
 			write_csv_row(writer, [payroll.employee.employee_id, payroll.employee.user.get_full_name(), payroll.year, payroll.month, payroll.gross, payroll.deductions, payroll.net, payroll.get_status_display()])
 	elif report_type == 'assets':
-		write_csv_row(writer, ['Asset ID', 'Asset', 'Employee ID', 'Employee', 'Assigned', 'Returned'])
-		for assignment in AssetAssignment.objects.select_related('asset', 'employee__user'):
-			write_csv_row(writer, [assignment.asset.asset_id, assignment.asset.name, assignment.employee.employee_id, assignment.employee.user.get_full_name(), assignment.assigned_at, assignment.returned_at or ''])
+		write_csv_row(writer, ['Asset ID', 'Asset', 'Category', 'Employee ID', 'Employee', 'Handover date', 'Returned'])
+		for assignment in AssetAssignment.objects.select_related('asset__category', 'employee__user'):
+			write_csv_row(writer, [
+				assignment.asset.asset_id,
+				assignment.asset.name,
+				assignment.asset.category.name,
+				assignment.employee.employee_id,
+				assignment.employee.user.get_full_name(),
+				assignment.handover_date or assignment.assigned_at.date(),
+				assignment.returned_at or '',
+			])
 	elif report_type == 'available-assets':
-		write_csv_row(writer, ['Asset ID', 'Asset', 'Category', 'Condition', 'Purchase date', 'Purchase cost'])
+		write_csv_row(writer, ['Asset ID', 'Asset', 'Category', 'Condition'])
 		available = Asset.objects.filter(condition__in=[Asset.Condition.NEW, Asset.Condition.GOOD, Asset.Condition.FAIR]).exclude(assignments__returned_at__isnull=True).distinct()
 		for asset in available.select_related('category'):
-			write_csv_row(writer, [asset.asset_id, asset.name, asset.category.name, asset.get_condition_display(), asset.purchase_date or '', asset.purchase_cost])
+			write_csv_row(writer, [asset.asset_id, asset.name, asset.category.name, asset.get_condition_display()])
 	else:
 		raise PermissionDenied
 	return response
