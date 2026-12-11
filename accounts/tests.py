@@ -9,6 +9,84 @@ from departments.models import Department, Designation
 from employees.models import Employee
 
 
+class ProfileTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username='profile.admin',
+            password='AdminProfile!842',
+            first_name='Admin',
+        )
+        self.employee_user = User.objects.create_user(
+            username='profile.employee',
+            password='EmployeeProfile!842',
+            first_name='Employee',
+            role=User.Role.EMPLOYEE,
+        )
+        department = Department.objects.create(name='Profile Test', code='PRFTEST')
+        designation = Designation.objects.create(
+            department=department,
+            name='Profile Analyst',
+        )
+        self.employee = Employee.objects.create(
+            user=self.employee_user,
+            department=department,
+            designation=designation,
+            phone='555-0100',
+        )
+
+    def test_admin_can_view_and_edit_own_profile_without_changing_role(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse('profile'))
+
+        self.assertContains(response, 'profile.admin')
+        self.assertContains(response, 'Admin')
+
+        response = self.client.post(reverse('profile_edit'), {
+            'first_name': 'Updated',
+            'last_name': 'Administrator',
+            'email': 'updated.admin@example.test',
+            'role': User.Role.EMPLOYEE,
+        })
+
+        self.assertRedirects(response, reverse('profile'))
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.first_name, 'Updated')
+        self.assertEqual(self.admin.email, 'updated.admin@example.test')
+        self.assertEqual(self.admin.role, User.Role.ADMIN)
+        self.assertContains(self.client.get(reverse('profile')), 'updated.admin@example.test')
+
+    def test_employee_can_edit_own_account_and_contact_profile(self):
+        self.client.force_login(self.employee_user)
+        response = self.client.get(reverse('profile'))
+        self.assertContains(response, self.employee.employee_id)
+
+        response = self.client.post(reverse('profile_edit'), {
+            'first_name': 'Updated',
+            'last_name': 'Employee',
+            'email': 'updated.employee@example.test',
+            'phone': '555-0199',
+            'address': 'New address',
+            'emergency_contact': 'Contact person',
+            'role': User.Role.ADMIN,
+        })
+
+        self.assertRedirects(response, reverse('profile'))
+        self.employee_user.refresh_from_db()
+        self.employee.refresh_from_db()
+        self.assertEqual(self.employee_user.email, 'updated.employee@example.test')
+        self.assertEqual(self.employee_user.role, User.Role.EMPLOYEE)
+        self.assertEqual(self.employee.phone, '555-0199')
+        self.assertEqual(self.employee.address, 'New address')
+        self.assertContains(self.client.get(reverse('profile')), 'New address')
+
+    def test_profile_pages_require_authentication(self):
+        for route in ['profile', 'profile_edit']:
+            with self.subTest(route=route):
+                response = self.client.get(reverse(route))
+                self.assertEqual(response.status_code, 302)
+                self.assertIn(reverse('login'), response.url)
+
+
 class PasswordChangeTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
@@ -29,6 +107,44 @@ class PasswordChangeTests(TestCase):
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password('FreshPassword!842'))
         self.assertEqual(self.client.get(reverse('dashboard')).status_code, 200)
+
+    def test_password_change_validates_current_password_strength_and_confirmation(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('password_change'))
+        self.assertContains(response, 'Current password')
+        self.assertContains(response, 'Confirm new password')
+
+        invalid_submissions = [
+            (
+                'IncorrectPassword!123',
+                'FreshPassword!842',
+                'FreshPassword!842',
+                'old_password',
+            ),
+            (
+                'OldPassword!783',
+                'password',
+                'password',
+                'new_password2',
+            ),
+            (
+                'OldPassword!783',
+                'FreshPassword!842',
+                'DifferentPassword!642',
+                'new_password2',
+            ),
+        ]
+        for current, new, confirmation, expected_error in invalid_submissions:
+            with self.subTest(error=expected_error):
+                response = self.client.post(reverse('password_change'), {
+                    'old_password': current,
+                    'new_password1': new,
+                    'new_password2': confirmation,
+                })
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(expected_error, response.context['form'].errors)
+                self.user.refresh_from_db()
+                self.assertTrue(self.user.check_password('OldPassword!783'))
 
     def test_password_change_requires_authentication(self):
         response = self.client.get(reverse('password_change'))

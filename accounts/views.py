@@ -8,7 +8,11 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth import update_session_auth_hash
 from django.shortcuts import redirect, render
 
-from .forms import AdminAccountSettingsForm
+from .forms import (
+    AccountPasswordChangeForm,
+    AdminAccountSettingsForm,
+    ProfileForm,
+)
 from .models import User
 from employees.models import Employee
 
@@ -75,6 +79,7 @@ class EmployeeAuthenticationForm(AuthenticationForm):
 
 class AccountPasswordChangeView(PasswordChangeView):
     template_name = 'shared/form.html'
+    form_class = AccountPasswordChangeForm
     success_url = reverse_lazy('dashboard')
     extra_context = {'title': 'Change password', 'cancel_url': 'dashboard'}
 
@@ -82,6 +87,31 @@ class AccountPasswordChangeView(PasswordChangeView):
         response = super().form_valid(form)
         messages.success(self.request, 'Your password has been updated.')
         return response
+
+
+@login_required
+def profile_view(request):
+    employee = getattr(request.user, 'employee_profile', None)
+    return render(request, 'accounts/profile.html', {'employee': employee})
+
+
+@login_required
+def profile_edit(request):
+    employee = getattr(request.user, 'employee_profile', None)
+    form = ProfileForm(
+        request.POST or None,
+        user=request.user,
+        employee=employee,
+    )
+    if form.is_valid():
+        form.save()
+        messages.success(request, 'Your profile has been updated.')
+        return redirect('profile')
+    return render(request, 'shared/form.html', {
+        'form': form,
+        'title': 'Edit profile',
+        'cancel_url': 'profile',
+    })
 
 
 @login_required

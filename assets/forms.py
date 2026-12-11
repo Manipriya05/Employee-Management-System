@@ -4,50 +4,83 @@ from django import forms
 from django.utils import timezone
 
 from employees.models import Employee
-from .models import Asset, AssetAssignment, AssetMaintenance
+from .models import Asset, AssetAssignment, AssetCategory, AssetMaintenance
 
 
 class AssetForm(forms.ModelForm):
+    EQUIPMENT_OPTIONS = (
+        ('Laptop', 'Laptop'),
+        ('Desktop', 'Desktop'),
+        ('Monitor', 'Monitor'),
+        ('Mouse', 'Mouse'),
+        ('Keyboard', 'Keyboard'),
+        ('Headset', 'Headset'),
+        ('Printer', 'Printer'),
+        ('Webcam', 'Webcam'),
+        ('UPS', 'UPS'),
+        ('Docking Station', 'Docking Station'),
+        ('Other', 'Other'),
+    )
+
+    name = forms.ChoiceField(choices=EQUIPMENT_OPTIONS, label='Asset name')
     employee = forms.ModelChoiceField(
         queryset=Employee.objects.select_related('user').all(),
-        required=False,
+        required=True,
         label='Employee name',
     )
     handover_date = forms.DateField(
-        required=False,
+        required=True,
         label='Handover date',
         widget=forms.DateInput(attrs={'type': 'date'}),
     )
 
     class Meta:
         model = Asset
-        fields = ['name', 'category', 'description', 'condition']
+        fields = ['name', 'description', 'condition']
         labels = {
-            'name': 'Asset name',
+            'condition': 'Status',
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk and not any(
+            value == self.instance.name for value, _ in self.fields['name'].choices
+        ):
+            self.fields['name'].choices = (
+                *self.fields['name'].choices,
+                (self.instance.name, self.instance.name),
+            )
         active_assignment = None
         if self.instance and self.instance.pk:
+            self.fields['employee'].required = False
+            self.fields['handover_date'].required = False
+            self.fields['employee'].empty_label = 'Unassigned'
             active_assignment = self.instance.assignments.filter(
                 returned_at__isnull=True,
             ).select_related('employee__user').first()
         if active_assignment:
             self.fields['employee'].initial = active_assignment.employee_id
-            self.fields['employee'].required = True
             self.fields['handover_date'].initial = (
                 active_assignment.handover_date or active_assignment.assigned_at.date()
             )
-        else:
+        elif not (self.instance and self.instance.pk):
             self.fields['handover_date'].initial = timezone.localdate()
-        self.order_fields(['name', 'category', 'description', 'condition', 'employee', 'handover_date'])
+        self.order_fields(['name', 'employee', 'handover_date', 'description', 'condition'])
 
     def clean(self):
         cleaned_data = super().clean()
         if cleaned_data.get('employee') and not cleaned_data.get('handover_date'):
             self.add_error('handover_date', 'Enter the handover date for the selected employee.')
         return cleaned_data
+
+    def save(self, commit=True):
+        asset = super().save(commit=False)
+        if not asset.pk:
+            asset.category, _ = AssetCategory.objects.get_or_create(name=asset.name)
+        if commit:
+            asset.save()
+            self.save_m2m()
+        return asset
 
 
 class AssetAssignmentForm(forms.ModelForm):

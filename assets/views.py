@@ -93,14 +93,12 @@ def assignment_list(request):
 
 @role_required(User.Role.ADMIN, User.Role.HR)
 def maintenance_list(request):
-	records = AssetMaintenance.objects.select_related('asset__category', 'reported_by')
 	assignments = AssetAssignment.objects.select_related(
-		'asset__category',
+		'asset',
 		'employee__user',
 		'assigned_by',
 	)
 	return render(request, 'assets/maintenance.html', {
-		'records': records,
 		'assignments': assignments,
 	})
 

@@ -4,17 +4,16 @@
 {% block content %}
 <div class="page-heading">
   <div><p class="eyebrow">EQUIPMENT AND INVENTORY</p><h1>Company assets</h1><p class="subheading">See what equipment the company owns, its condition and who is using it.</p></div>
-  {% if user.is_admin_or_hr %}<div class="heading-actions"><a class="btn btn-light" href="{% url 'maintenance_list' %}">Maintenance records</a><a class="btn btn-light" href="{% url 'assignment_create' %}">Assign asset</a><a class="btn btn-light" href="{% url 'maintenance_create' %}">Record maintenance</a><a class="btn btn-primary" href="{% url 'asset_create' %}">＋ Add asset</a></div>{% endif %}
+  {% if user.is_admin_or_hr %}<div class="heading-actions"><a class="btn btn-primary" href="{% url 'asset_create' %}">＋ Add asset</a><a class="btn btn-light" href="{% url 'maintenance_list' %}">Maintenance records</a></div>{% endif %}
 </div>
 <section class="data-panel">
   <div class="table-responsive">
     <table class="table data-table">
-      <thead><tr><th>ASSET</th><th>CATEGORY</th><th>CONDITION</th><th>EMPLOYEE NAME</th><th>HANDOVER DATE</th><th></th></tr></thead>
+      <thead><tr><th>ASSET NAME</th><th>STATUS</th><th>EMPLOYEE NAME</th><th>HANDOVER DATE</th><th>DESCRIPTION</th><th></th></tr></thead>
       <tbody>
         {% for item in assets %}
         <tr>
           <td><strong>{{ item.name }}</strong><small>{{ item.asset_id }}</small></td>
-          <td>{{ item.category.name }}</td>
           <td>{{ item.get_condition_display }}</td>
           <td>
             {% for assignment in item.assignments.all %}
@@ -29,10 +28,11 @@
             {% endif %}
           </td>
           <td>{% for assignment in item.assignments.all %}{% if not assignment.returned_at %}{{ assignment.handover_date|default:assignment.assigned_at|date:'d M Y' }}{% endif %}{% endfor %}</td>
+          <td>{{ item.description|default:'—' }}</td>
           <td class="text-end">{% if user.is_admin_or_hr %}<a class="table-action" href="{% url 'asset_update' item.pk %}" title="Edit asset" aria-label="Edit asset">✎</a><a class="table-action danger-action" href="{% url 'asset_delete' item.pk %}" title="Delete asset" aria-label="Delete asset">×</a>{% endif %}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="empty-state">{% if user.is_admin_or_hr %}No company assets yet. Add the first asset.<br><a class="btn btn-sm btn-light" href="{% url 'asset_create' %}">Add asset</a>{% else %}No company assets are assigned to you yet.{% endif %}</td></tr>
+        <tr><td colspan="6" class="empty-state">{% if user.is_admin_or_hr %}No company assets yet. Add the first asset.{% else %}No company assets are assigned to you yet.{% endif %}</td></tr>
         {% endfor %}
       </tbody>
     </table>

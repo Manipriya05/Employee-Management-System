@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}My profile{% endblock %}
+{% block breadcrumb %}Profile{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><p class="eyebrow">MY ACCOUNT</p><h1>{{ user.get_full_name|default:user.username }}</h1><p class="subheading">{{ user.get_role_display }}</p></div>
+  <div class="heading-actions"><a class="btn btn-light" href="{% url 'password_change' %}">Change password</a><a class="btn btn-primary" href="{% url 'profile_edit' %}">Edit profile</a></div>
+</div>
+<section class="data-panel profile-details">
+  <div class="profile-section">
+    <p class="profile-section-title">ACCOUNT DETAILS</p>
+    <div class="profile-field"><span>FIRST NAME</span><strong>{{ user.first_name|default:'—' }}</strong></div>
+    <div class="profile-field"><span>LAST NAME</span><strong>{{ user.last_name|default:'—' }}</strong></div>
+    <div class="profile-field"><span>USERNAME</span><strong>{{ user.username }}</strong></div>
+    <div class="profile-field"><span>EMAIL</span><strong>{{ user.email|default:'—' }}</strong></div>
+    <div class="profile-field"><span>ROLE</span><strong>{{ user.get_role_display }}</strong></div>
+  </div>
+  {% if employee %}
+  <div class="profile-section">
+    <p class="profile-section-title">EMPLOYMENT</p>
+    <div class="profile-field"><span>EMPLOYEE ID</span><strong>{{ employee.employee_id }}</strong></div>
+    <div class="profile-field"><span>DESIGNATION</span><strong>{{ employee.designation.name }}</strong></div>
+    <div class="profile-field"><span>DEPARTMENT</span><strong>{{ employee.department.name }}</strong></div>
+    <div class="profile-field"><span>JOINING DATE</span><strong>{{ employee.joined_on|date:'d M Y'|default:'—' }}</strong></div>
+    <div class="profile-field"><span>EMPLOYEE STATUS</span><strong>{{ employee.get_status_display }}</strong></div>
+  </div>
+  <div class="profile-section">
+    <p class="profile-section-title">CONTACT DETAILS</p>
+    <div class="profile-field"><span>PHONE</span><strong>{{ employee.phone|default:'—' }}</strong></div>
+    <div class="profile-field"><span>ADDRESS</span><strong>{{ employee.address|default:'—'|linebreaksbr }}</strong></div>
+    <div class="profile-field"><span>EMERGENCY CONTACT</span><strong>{{ employee.emergency_contact|default:'—' }}</strong></div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
