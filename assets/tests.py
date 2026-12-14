@@ -11,6 +11,10 @@ from .models import Asset, AssetAssignment, AssetCategory, AssetMaintenance
 
 class AssetWorkflowTests(TestCase):
     def setUp(self):
+        self.admin = User.objects.create_user(
+            username='assets.admin',
+            role=User.Role.ADMIN,
+        )
         self.hr = User.objects.create_user(username='assets.hr', role=User.Role.HR)
         self.employee_user = User.objects.create_user(
             username='asset.employee',
@@ -195,14 +199,10 @@ class AssetWorkflowTests(TestCase):
         self.assertNotIn('purchase_date', asset_form.fields)
         self.assertNotIn('category', asset_form.fields)
         self.assertIn('handover_date', asset_form.fields)
+        self.assertEqual(asset_form.fields['employee'].widget.input_type, 'hidden')
         self.assertEqual(list(asset_form.fields['employee'].queryset), [self.employee])
-        self.assertEqual(
-            [value for value, _ in asset_form.fields['name'].choices],
-            [
-                'Laptop', 'Desktop', 'Monitor', 'Mouse', 'Keyboard', 'Headset',
-                'Printer', 'Webcam', 'UPS', 'Docking Station', 'Other',
-            ],
-        )
+        self.assertIn(('Monitor', 'Monitor'), asset_form.fields['name'].choices)
+        self.assertIn(('Test equipment', 'Test equipment'), asset_form.fields['name'].choices)
         self.assertEqual(asset_form.fields['condition'].label, 'Status')
         self.assertFalse(maintenance_form.is_valid())
         self.assertIn('cost', maintenance_form.errors)
@@ -278,3 +278,167 @@ class AssetWorkflowTests(TestCase):
         self.assertIsNotNone(previous_assignment.returned_at)
         self.assertEqual(current_assignment.employee, other_employee)
         self.assertEqual(current_assignment.handover_date.isoformat(), '2026-05-01')
+
+    def test_asset_filters_can_be_combined_and_keep_selected_values(self):
+        matching = Asset.objects.create(
+            name='Laptop',
+            category=self.category,
+            condition=Asset.Condition.GOOD,
+        )
+        AssetAssignment.objects.create(
+            asset=matching,
+            employee=self.employee,
+            assigned_by=self.hr,
+        )
+        wrong_status = Asset.objects.create(
+            name='Laptop',
+            category=self.category,
+            condition=Asset.Condition.FAIR,
+        )
+        AssetAssignment.objects.create(
+            asset=wrong_status,
+            employee=self.employee,
+            assigned_by=self.hr,
+        )
+        other_user = User.objects.create_user(
+            username='asset.filter.other',
+            first_name='Another',
+            last_name='Person',
+        )
+        other_employee = Employee.objects.create(
+            user=other_user,
+            department=self.employee.department,
+            designation=self.employee.designation,
+        )
+        wrong_employee = Asset.objects.create(
+            name='Laptop',
+            category=self.category,
+            condition=Asset.Condition.GOOD,
+        )
+        AssetAssignment.objects.create(
+            asset=wrong_employee,
+            employee=other_employee,
+            assigned_by=self.hr,
+        )
+
+        response = self.client.get(
+            reverse('asset_list'),
+            {
+                'name': 'Laptop',
+                'employee': self.employee.pk,
+                'condition': Asset.Condition.GOOD,
+            },
+        )
+
+        self.assertEqual(
+            list(response.context['assets'].values_list('pk', flat=True)),
+            [matching.pk],
+        )
+        self.assertEqual(response.context['filter_form']['name'].value(), 'Laptop')
+        self.assertEqual(
+            response.context['filter_form']['employee'].value(),
+            str(self.employee.pk),
+        )
+        self.assertEqual(
+            response.context['filter_form']['condition'].value(),
+            Asset.Condition.GOOD,
+        )
+        self.assertContains(response, 'Clear filters')
+
+    def test_asset_list_shows_empty_filter_result(self):
+        Asset.objects.create(name='Laptop', category=self.category)
+        response = self.client.get(
+            reverse('asset_list'),
+            {'name': 'Laptop', 'condition': Asset.Condition.NEEDS_REPAIR},
+        )
+
+        self.assertContains(response, 'No assets match these filters.')
+
+    def test_asset_employee_search_returns_partial_name_matches(self):
+        response = self.client.get(
+            reverse('asset_employee_search'),
+            {'q': 'ploy'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {'results': [{'id': self.employee.pk, 'name': 'Asset Employee'}]},
+        )
+        self.assertContains(
+            self.client.get(reverse('asset_create')),
+            'Search Employee by Name',
+        )
+
+    def test_admin_can_create_edit_and_delete_unused_asset_names(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse('asset_name_create'),
+            {'name': 'Custom Webcam'},
+        )
+        self.assertRedirects(response, reverse('asset_name_list'))
+        category = AssetCategory.objects.get(name='Custom Webcam')
+        self.assertIn(
+            ('Custom Webcam', 'Custom Webcam'),
+            AssetForm().fields['name'].choices,
+        )
+
+        asset = Asset.objects.create(
+            name=category.name,
+            category=category,
+        )
+        differently_named_asset = Asset.objects.create(
+            name='Individual device label',
+            category=category,
+        )
+        response = self.client.post(
+            reverse('asset_name_update', args=[category.pk]),
+            {'name': 'Office Webcam'},
+        )
+        self.assertRedirects(response, reverse('asset_name_list'))
+        asset.refresh_from_db()
+        category.refresh_from_db()
+        self.assertEqual(category.name, 'Office Webcam')
+        self.assertEqual(asset.name, 'Office Webcam')
+        differently_named_asset.refresh_from_db()
+        self.assertEqual(differently_named_asset.name, 'Individual device label')
+
+        response = self.client.get(
+            reverse('asset_name_delete', args=[category.pk]),
+            follow=True,
+        )
+        self.assertRedirects(response, reverse('asset_name_list'))
+        self.assertContains(response, 'cannot be deleted because it is used')
+        self.assertTrue(AssetCategory.objects.filter(pk=category.pk).exists())
+        self.assertTrue(Asset.objects.filter(pk=asset.pk).exists())
+
+        unused_name = AssetCategory.objects.create(name='Unused asset name')
+        response = self.client.get(reverse('asset_name_delete', args=[unused_name.pk]))
+        self.assertEqual(response.status_code, 200)
+        response = self.client.post(reverse('asset_name_delete', args=[unused_name.pk]))
+        self.assertRedirects(response, reverse('asset_name_list'))
+        self.assertFalse(AssetCategory.objects.filter(pk=unused_name.pk).exists())
+
+    def test_only_admin_can_manage_asset_names(self):
+        self.client.force_login(self.hr)
+        response = self.client.get(reverse('asset_name_list'))
+        self.assertEqual(response.status_code, 403)
+        response = self.client.post(
+            reverse('asset_name_create'),
+            {'name': 'HR forbidden name'},
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(AssetCategory.objects.filter(name='HR forbidden name').exists())
+
+        self.client.force_login(self.employee_user)
+        for route in ['asset_name_list', 'asset_name_create']:
+            with self.subTest(route=route):
+                self.assertEqual(self.client.get(reverse(route)).status_code, 403)
+
+    def test_add_asset_view_contains_searchable_employee_field(self):
+        response = self.client.get(reverse('asset_create'))
+
+        self.assertTemplateUsed(response, 'assets/asset_form.html')
+        self.assertContains(response, 'Search Employee by Name')
+        self.assertContains(response, 'id="id_employee"')
+        self.assertContains(response, reverse('asset_employee_search'))

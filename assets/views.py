@@ -2,23 +2,71 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Q, Value
 from django.db.models.deletion import ProtectedError
+from django.db.models.functions import Concat
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from accounts.models import User
 from accounts.permissions import role_required
 from dashboard.utils import log_activity
-from .forms import AssetAssignmentForm, AssetForm, AssetMaintenanceForm
-from .models import Asset, AssetAssignment, AssetMaintenance
+from employees.models import Employee
+from .forms import AssetAssignmentForm, AssetCategoryForm, AssetFilterForm, AssetForm, AssetMaintenanceForm
+from .models import Asset, AssetAssignment, AssetCategory, AssetMaintenance
 
 
 @login_required
 def asset_list(request):
+	filter_form = AssetFilterForm(request.GET, user=request.user)
 	assets = Asset.objects.select_related('category').prefetch_related('assignments__employee__user')
 	if not request.user.is_admin_or_hr:
 		assets = assets.filter(assignments__employee__user=request.user, assignments__returned_at__isnull=True).distinct()
-	return render(request, 'assets/list.html', {'assets': assets})
+	if filter_form.is_valid():
+		name = filter_form.cleaned_data['name']
+		employee = filter_form.cleaned_data['employee']
+		condition = filter_form.cleaned_data['condition']
+		if name:
+			assets = assets.filter(name=name)
+		if employee:
+			assets = assets.filter(
+				assignments__employee=employee,
+				assignments__returned_at__isnull=True,
+			)
+		if condition:
+			assets = assets.filter(condition=condition)
+		assets = assets.distinct()
+	return render(request, 'assets/list.html', {
+		'assets': assets,
+		'filter_form': filter_form,
+		'has_filters': filter_form.has_changed(),
+	})
+
+
+@role_required(User.Role.ADMIN, User.Role.HR)
+def asset_employee_search(request):
+	query = request.GET.get('q', '').strip()
+	employees = Employee.objects.select_related('user')
+	if query:
+		employees = employees.annotate(
+			full_name=Concat('user__first_name', Value(' '), 'user__last_name'),
+		).filter(
+			Q(full_name__icontains=query)
+			| Q(user__first_name__icontains=query)
+			| Q(user__last_name__icontains=query)
+		).order_by('user__first_name', 'user__last_name')[:10]
+	else:
+		employees = employees.none()
+	return JsonResponse({
+		'results': [
+			{
+				'id': employee.pk,
+				'name': employee.user.get_full_name() or employee.user.username,
+			}
+			for employee in employees
+		],
+	})
 
 
 @role_required(User.Role.ADMIN, User.Role.HR)
@@ -38,7 +86,11 @@ def asset_create(request):
 		log_activity(request.user, 'Added asset', asset)
 		messages.success(request, 'Asset added to inventory.')
 		return redirect('asset_list')
-	return render(request, 'shared/form.html', {'form': form, 'title': 'Add asset', 'cancel_url': 'asset_list'})
+	return render(request, 'assets/asset_form.html', {
+		'form': form,
+		'title': 'Add asset',
+		'cancel_url': 'asset_list',
+	})
 
 
 @role_required(User.Role.ADMIN, User.Role.HR)
@@ -70,7 +122,11 @@ def asset_update(request, pk):
 					)
 		messages.success(request, 'Asset updated.')
 		return redirect('asset_list')
-	return render(request, 'shared/form.html', {'form': form, 'title': 'Edit asset', 'cancel_url': 'asset_list'})
+	return render(request, 'assets/asset_form.html', {
+		'form': form,
+		'title': 'Edit asset',
+		'cancel_url': 'asset_list',
+	})
 
 
 @role_required(User.Role.ADMIN, User.Role.HR)
@@ -84,6 +140,77 @@ def asset_delete(request, pk):
 			messages.error(request, 'This asset has assignment history and cannot be deleted.')
 		return redirect('asset_list')
 	return render(request, 'shared/confirm_delete.html', {'object': asset, 'cancel_url': 'asset_list'})
+
+
+@role_required(User.Role.ADMIN)
+def asset_name_list(request):
+	asset_names = list(AssetCategory.objects.order_by('name'))
+	for asset_name in asset_names:
+		asset_name.asset_count = Asset.objects.filter(
+			Q(category=asset_name) | Q(name=asset_name.name),
+		).distinct().count()
+	return render(request, 'assets/asset_names.html', {
+		'asset_names': asset_names,
+	})
+
+
+@role_required(User.Role.ADMIN)
+def asset_name_create(request):
+	form = AssetCategoryForm(request.POST or None)
+	if form.is_valid():
+		asset_name = form.save()
+		messages.success(request, f'Asset name "{asset_name.name}" added.')
+		return redirect('asset_name_list')
+	return render(request, 'shared/form.html', {
+		'form': form,
+		'title': 'Add asset name',
+		'cancel_url': 'asset_name_list',
+	})
+
+
+@role_required(User.Role.ADMIN)
+def asset_name_update(request, pk):
+	asset_name = get_object_or_404(AssetCategory, pk=pk)
+	form = AssetCategoryForm(request.POST or None, instance=asset_name)
+	if form.is_valid():
+		asset_name = form.save()
+		messages.success(request, f'Asset name updated to "{asset_name.name}".')
+		return redirect('asset_name_list')
+	return render(request, 'shared/form.html', {
+		'form': form,
+		'title': 'Edit asset name',
+		'cancel_url': 'asset_name_list',
+	})
+
+
+@role_required(User.Role.ADMIN)
+def asset_name_delete(request, pk):
+	asset_name = get_object_or_404(AssetCategory, pk=pk)
+	asset_usage = Asset.objects.filter(
+		Q(category=asset_name) | Q(name=asset_name.name),
+	)
+	if asset_usage.exists():
+		messages.error(
+			request,
+			f'"{asset_name.name}" cannot be deleted because it is used by existing assets.',
+		)
+		return redirect('asset_name_list')
+	if request.method == 'POST':
+		try:
+			with transaction.atomic():
+				asset_name.delete()
+		except ProtectedError:
+			messages.error(
+				request,
+				f'"{asset_name.name}" cannot be deleted because it is used by existing assets.',
+			)
+			return redirect('asset_name_list')
+		messages.success(request, f'Asset name "{asset_name.name}" deleted.')
+		return redirect('asset_name_list')
+	return render(request, 'shared/confirm_delete.html', {
+		'object': asset_name,
+		'cancel_url': 'asset_name_list',
+	})
 
 
 @role_required(User.Role.ADMIN, User.Role.HR)

@@ -1,0 +1,132 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }}{% endblock %}
+{% block breadcrumb %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><p class="eyebrow">EQUIPMENT AND INVENTORY</p><h1>{{ title }}</h1><p class="subheading">Enter the asset details below.</p></div>
+  {% if user.is_superuser or user.role == 'ADMIN' %}<a class="btn btn-light" href="{% url 'asset_name_list' %}">Manage asset names</a>{% endif %}
+</div>
+<section class="form-surface">
+  <form method="post" class="form-styled" id="asset-form" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+    {% for field in form %}
+      {% if field.name == 'employee' %}
+      {{ field }}
+      <div class="mb-3 position-relative">
+        <label class="form-label" for="employee-search-input">Employee name</label>
+        <input
+          class="form-control"
+          id="employee-search-input"
+          type="search"
+          value="{{ form.employee_display_value }}"
+          placeholder="Search Employee by Name"
+          autocomplete="off"
+          aria-autocomplete="list"
+          aria-controls="employee-search-results"
+          aria-expanded="false"
+          {% if field.field.required %}required{% endif %}
+        >
+        <div class="list-group position-absolute w-100 shadow-sm" id="employee-search-results" role="listbox" hidden></div>
+        <div class="form-text" id="employee-search-status" role="status" aria-live="polite"></div>
+        {% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+      </div>
+      {% else %}
+      <div class="mb-3">
+        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+        {% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+      </div>
+      {% endif %}
+    {% endfor %}
+    <div class="form-actions">
+      <a class="btn btn-light" href="{% url cancel_url %}">Cancel</a>
+      <button class="btn btn-primary" type="submit">Save</button>
+    </div>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  (function () {
+    const form = document.getElementById('asset-form');
+    const input = document.getElementById('employee-search-input');
+    const employeeId = document.getElementById('id_employee');
+    const results = document.getElementById('employee-search-results');
+    const status = document.getElementById('employee-search-status');
+    const endpoint = "{% url 'asset_employee_search' %}";
+    let timer;
+    let controller;
+
+    function hideResults() {
+      results.hidden = true;
+      input.setAttribute('aria-expanded', 'false');
+      results.replaceChildren();
+    }
+
+    input.addEventListener('input', function () {
+      employeeId.value = '';
+      hideResults();
+      const query = input.value.trim();
+      if (!query) {
+        status.textContent = '';
+        return;
+      }
+      window.clearTimeout(timer);
+      if (controller) controller.abort();
+      status.textContent = 'Searching employees...';
+      timer = window.setTimeout(function () {
+        controller = new AbortController();
+        fetch(endpoint + '?q=' + encodeURIComponent(query), {
+          headers: {'Accept': 'application/json'},
+          signal: controller.signal
+        }).then(function (response) {
+          if (!response.ok) throw new Error('Employee search failed.');
+          return response.json();
+        }).then(function (data) {
+          hideResults();
+          if (!data.results.length) {
+            status.textContent = 'No matching employees found.';
+            return;
+          }
+          data.results.forEach(function (employee) {
+            const option = document.createElement('button');
+            option.type = 'button';
+            option.className = 'list-group-item list-group-item-action';
+            option.setAttribute('role', 'option');
+            option.textContent = employee.name;
+            option.addEventListener('click', function () {
+              input.value = employee.name;
+              employeeId.value = employee.id;
+              status.textContent = 'Selected ' + employee.name + '.';
+              hideResults();
+            });
+            results.appendChild(option);
+          });
+          results.hidden = false;
+          input.setAttribute('aria-expanded', 'true');
+          status.textContent = 'Select an employee from the results.';
+        }).catch(function (error) {
+          if (error.name !== 'AbortError') {
+            hideResults();
+            status.textContent = 'Unable to search employees. Please try again.';
+          }
+        });
+      }, 200);
+    });
+
+    document.addEventListener('click', function (event) {
+      if (!results.contains(event.target) && event.target !== input) hideResults();
+    });
+
+    form.addEventListener('submit', function (event) {
+      if (input.value.trim() && !employeeId.value) {
+        event.preventDefault();
+        status.textContent = 'Select an employee from the search results.';
+        input.focus();
+      }
+    });
+  })();
+</script>
+{% endblock %}
