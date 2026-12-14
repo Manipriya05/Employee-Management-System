@@ -83,9 +83,9 @@ class PeopleOperationsTests(TestCase):
 		for route in ['dashboard', 'employee_list', 'leave_list', 'leave_calendar', 'payroll_list', 'asset_list', 'maintenance_list']:
 			with self.subTest(route=route):
 				self.assertEqual(self.client.get(reverse(route)).status_code, 200)
-		self.assertRedirects(
-			self.client.get(reverse('assignment_list')),
-			reverse('maintenance_list'),
+		self.assertEqual(
+			self.client.get(reverse('assignment_list')).status_code,
+			200,
 		)
 
 	def test_dashboard_counts_assigned_and_available_assets(self):

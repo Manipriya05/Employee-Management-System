@@ -3,23 +3,25 @@
 {% block breadcrumb %}Company assets / Maintenance records{% endblock %}
 {% block content %}
 <div class="page-heading">
-  <div><p class="eyebrow">EQUIPMENT AND INVENTORY</p><h1>Maintenance records</h1><p class="subheading">Track which company assets have been handed over to employees.</p></div>
+  <div><p class="eyebrow">EQUIPMENT AND INVENTORY</p><h1>Maintenance records</h1><p class="subheading">Track repairs and service performed on company assets.</p></div>
+  <div class="heading-actions"><a class="btn btn-light" href="{% url 'asset_list' %}">Company assets</a><a class="btn btn-primary" href="{% url 'maintenance_create' %}">＋ Record maintenance</a></div>
 </div>
 <section class="data-panel">
   <div class="table-responsive">
     <table class="table data-table">
-      <thead><tr><th>ASSET NAME</th><th>EMPLOYEE NAME</th><th>HANDOVER DATE</th><th>STATUS</th><th>DESCRIPTION</th></tr></thead>
+      <thead><tr><th>ASSET</th><th>REPAIR OR SERVICE DETAILS</th><th>COST</th><th>REPORTED BY</th><th>REPORTED</th><th>COMPLETED</th></tr></thead>
       <tbody>
-        {% for item in assignments %}
+        {% for item in maintenance_records %}
         <tr>
           <td><strong>{{ item.asset.name }}</strong><small>{{ item.asset.asset_id }}</small></td>
-          <td>{{ item.employee.user.get_full_name|default:item.employee.user.username }}<small>{{ item.employee.employee_id }}</small></td>
-          <td>{{ item.handover_date|default:item.assigned_at|date:'d M Y' }}</td>
-          <td>{% if item.returned_at %}<span class="status-pill status-approved">Returned</span>{% else %}<span class="status-pill status-pending">Assigned</span>{% endif %}</td>
-          <td>{{ item.notes|default:item.asset.description|default:'—' }}</td>
+          <td>{{ item.description }}</td>
+          <td>₹{{ item.cost|floatformat:2 }}</td>
+          <td>{{ item.reported_by.get_full_name|default:item.reported_by.username|default:'—' }}</td>
+          <td>{{ item.reported_at|date:'d M Y' }}</td>
+          <td>{{ item.completed_at|date:'d M Y'|default:'—' }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="empty-state">No asset assignments have been recorded yet.</td></tr>
+        <tr><td colspan="6" class="empty-state">No maintenance records have been recorded yet.</td></tr>
         {% endfor %}
       </tbody>
     </table>

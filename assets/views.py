@@ -88,18 +88,24 @@ def asset_delete(request, pk):
 
 @role_required(User.Role.ADMIN, User.Role.HR)
 def assignment_list(request):
-	return redirect('maintenance_list')
-
-
-@role_required(User.Role.ADMIN, User.Role.HR)
-def maintenance_list(request):
 	assignments = AssetAssignment.objects.select_related(
 		'asset',
 		'employee__user',
 		'assigned_by',
 	)
-	return render(request, 'assets/maintenance.html', {
+	return render(request, 'assets/assignments.html', {
 		'assignments': assignments,
+	})
+
+
+@role_required(User.Role.ADMIN, User.Role.HR)
+def maintenance_list(request):
+	maintenance_records = AssetMaintenance.objects.select_related(
+		'asset',
+		'reported_by',
+	)
+	return render(request, 'assets/maintenance.html', {
+		'maintenance_records': maintenance_records,
 	})
 
 
@@ -112,7 +118,7 @@ def assignment_create(request):
 		assignment.save()
 		log_activity(request.user, 'Assigned asset', assignment)
 		messages.success(request, 'Asset assigned.')
-		return redirect('maintenance_list')
+		return redirect('assignment_list')
 	return render(request, 'shared/form.html', {'form': form, 'title': 'Assign asset', 'cancel_url': 'assignment_list'})
 
 
@@ -125,7 +131,7 @@ def assignment_return(request, pk):
 	assignment.save(update_fields=['returned_at'])
 	log_activity(request.user, 'Returned asset', assignment)
 	messages.success(request, 'Asset returned to inventory.')
-	return redirect('maintenance_list')
+	return redirect('assignment_list')
 
 
 @role_required(User.Role.ADMIN, User.Role.HR)

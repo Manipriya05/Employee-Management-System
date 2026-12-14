@@ -5,9 +5,39 @@ from django.db import transaction
 from django.utils.crypto import get_random_string
 from collections import OrderedDict
 
+from departments.models import Designation
 from .models import Employee
 
 User = get_user_model()
+
+
+class EmployeeFilterForm(forms.Form):
+    role = forms.ChoiceField(
+        required=False,
+        choices=[],
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    status = forms.ChoiceField(
+        required=False,
+        choices=[('', 'All statuses')] + list(Employee.Status.choices),
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    joined_month = forms.DateField(
+        required=False,
+        input_formats=['%Y-%m'],
+        label='Joined month',
+        widget=forms.DateInput(
+            format='%Y-%m',
+            attrs={'class': 'form-control', 'type': 'month'},
+        ),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        role_names = Designation.objects.order_by('name').values_list('name', flat=True).distinct()
+        self.fields['role'].choices = [('', 'All roles')] + [
+            (name, name) for name in role_names
+        ]
 
 
 class EmployeeForm(forms.ModelForm):

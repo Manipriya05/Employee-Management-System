@@ -6,6 +6,36 @@ from employees.models import Employee
 from .models import Payroll, SalaryStructure
 
 
+class PayrollFilterForm(forms.Form):
+    month = forms.DateField(
+        required=False,
+        input_formats=['%Y-%m'],
+        label='Month',
+        widget=forms.DateInput(
+            format='%Y-%m',
+            attrs={'class': 'form-control', 'type': 'month'},
+        ),
+    )
+    employee = forms.ModelChoiceField(
+        queryset=Employee.objects.none(),
+        required=False,
+        empty_label='All employees',
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    status = forms.ChoiceField(
+        required=False,
+        choices=[('', 'All statuses')] + list(Payroll.Status.choices),
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        employees = Employee.objects.select_related('user').order_by('employee_id')
+        if user and not user.is_admin_or_hr:
+            employees = employees.filter(user=user)
+        self.fields['employee'].queryset = employees
+
+
 class SalaryStructureForm(forms.ModelForm):
     basic = forms.DecimalField(
         max_digits=12,

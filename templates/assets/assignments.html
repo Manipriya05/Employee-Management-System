@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% block title %}Asset assignments{% endblock %}
+{% block breadcrumb %}Company assets / Assignments{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><p class="eyebrow">EQUIPMENT AND INVENTORY</p><h1>Asset assignments</h1><p class="subheading">Track which company assets have been handed over to employees.</p></div>
+  <div class="heading-actions"><a class="btn btn-light" href="{% url 'asset_list' %}">Company assets</a><a class="btn btn-primary" href="{% url 'assignment_create' %}">＋ Assign asset</a></div>
+</div>
+<section class="data-panel">
+  <div class="table-responsive">
+    <table class="table data-table">
+      <thead><tr><th>ASSET NAME</th><th>EMPLOYEE NAME</th><th>HANDOVER DATE</th><th>STATUS</th><th>NOTES</th><th></th></tr></thead>
+      <tbody>
+        {% for item in assignments %}
+        <tr>
+          <td><strong>{{ item.asset.name }}</strong><small>{{ item.asset.asset_id }}</small></td>
+          <td>{{ item.employee.user.get_full_name|default:item.employee.user.username }}<small>{{ item.employee.employee_id }}</small></td>
+          <td>{{ item.handover_date|default:item.assigned_at|date:'d M Y' }}</td>
+          <td>{% if item.returned_at %}<span class="status-pill status-approved">Returned</span>{% else %}<span class="status-pill status-pending">Assigned</span>{% endif %}</td>
+          <td>{{ item.notes|default:item.asset.description|default:'—' }}</td>
+          <td class="text-end">
+            {% if not item.returned_at %}
+            <form method="post" action="{% url 'assignment_return' item.pk %}" class="inline-form">{% csrf_token %}<button class="btn btn-sm btn-outline-success" type="submit">Return</button></form>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="empty-state">No asset assignments have been recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

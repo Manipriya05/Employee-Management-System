@@ -64,6 +64,31 @@
 </section>
 {% endif %}
 <section class="data-panel">
+  <div class="table-tools">
+    <form method="get" class="w-100">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-6 col-xl-4">
+          <label class="form-label" for="{{ payroll_filter_form.month.id_for_label }}">Month</label>
+          {{ payroll_filter_form.month }}
+          {{ payroll_filter_form.month.errors }}
+        </div>
+        <div class="col-md-6 col-xl-4">
+          <label class="form-label" for="{{ payroll_filter_form.employee.id_for_label }}">Employee</label>
+          {{ payroll_filter_form.employee }}
+          {{ payroll_filter_form.employee.errors }}
+        </div>
+        <div class="col-md-6 col-xl-4">
+          <label class="form-label" for="{{ payroll_filter_form.status.id_for_label }}">Status</label>
+          {{ payroll_filter_form.status }}
+          {{ payroll_filter_form.status.errors }}
+        </div>
+        <div class="col-12 d-flex justify-content-end gap-2">
+          <button class="btn btn-primary" type="submit">Apply</button>
+          <a class="btn btn-light" href="{% url 'payroll_list' %}">Clear</a>
+        </div>
+      </div>
+    </form>
+  </div>
   <div class="table-responsive">
     <table class="table data-table">
       <thead><tr><th>EMPLOYEE</th>{% if not user.is_admin_or_hr %}<th>CREDITED ON</th>{% endif %}<th>MONTH</th><th>GROSS PAY</th><th>DEDUCTIONS</th><th>NET PAY</th><th>STATUS</th><th></th></tr></thead>
@@ -80,7 +105,7 @@
           <td class="text-end">{% if user.is_admin_or_hr and item.status == 'DRAFT' %}<form method="post" action="{% url 'payroll_mark_paid' item.pk %}" class="inline-form">{% csrf_token %}<button class="btn btn-sm btn-outline-success">Mark paid</button></form>{% endif %}<a class="table-action" href="{% url 'payslip_download' item.pk %}" title="Download payslip" aria-label="Download payslip">↓</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="{% if user.is_admin_or_hr %}7{% else %}8{% endif %}" class="empty-state">{% if user.is_admin_or_hr %}No salary records yet. Generate the first monthly salary.<br><a class="btn btn-sm btn-light" href="{% url 'payroll_create' %}">Generate monthly salary</a>{% else %}No payslips are available yet.{% endif %}</td></tr>
+        <tr><td colspan="{% if user.is_admin_or_hr %}7{% else %}8{% endif %}" class="empty-state">No records found.{% if user.is_admin_or_hr %}<br><a class="btn btn-sm btn-light" href="{% url 'payroll_create' %}">Generate monthly salary</a>{% endif %}</td></tr>
         {% endfor %}
       </tbody>
     </table>

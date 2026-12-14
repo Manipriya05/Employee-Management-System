@@ -13,7 +13,7 @@ from accounts.models import User
 from accounts.permissions import role_required
 from dashboard.utils import log_activity
 from employees.models import Employee
-from .forms import PayrollForm, SalaryStructureForm
+from .forms import PayrollFilterForm, PayrollForm, SalaryStructureForm
 from .models import Payroll, Payslip, SalaryStructure
 from reports.utils import write_csv_row
 
@@ -23,6 +23,7 @@ def payroll_list(request):
 	records = Payroll.objects.select_related('employee__user')
 	salary_structures = SalaryStructure.objects.select_related('employee__user')
 	is_admin = request.user.is_superuser or request.user.role == User.Role.ADMIN
+	filter_form = PayrollFilterForm(request.GET, user=request.user)
 	salary_details = None
 	employee_salary = None
 	salary_credited_date = None
@@ -61,8 +62,19 @@ def payroll_list(request):
 			status=Payroll.Status.PAID,
 			paid_at__isnull=False,
 		).order_by('-paid_at').values_list('paid_at', flat=True).first()
+	if filter_form.is_valid():
+		month = filter_form.cleaned_data['month']
+		employee = filter_form.cleaned_data['employee']
+		status = filter_form.cleaned_data['status']
+		if month:
+			records = records.filter(year=month.year, month=month.month)
+		if employee:
+			records = records.filter(employee=employee)
+		if status:
+			records = records.filter(status=status)
 	return render(request, 'payroll/list.html', {
 		'payroll_records': records,
+		'payroll_filter_form': filter_form,
 		'salary_structures': salary_structures,
 		'salary_details': salary_details,
 		'employee_salary': employee_salary,

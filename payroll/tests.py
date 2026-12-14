@@ -331,3 +331,105 @@ class SalaryDetailsVisibilityTests(TestCase):
         self.assertContains(response, payroll.paid_at.strftime('%d %b %Y'))
         self.assertContains(response, '50.00')
         self.assertContains(response, 'Paid')
+
+    def test_admin_can_filter_payroll_by_month_employee_and_status(self):
+        matching = Payroll.objects.create(
+            employee=self.employee,
+            year=2025,
+            month=2,
+            status=Payroll.Status.DRAFT,
+        )
+        Payroll.objects.create(
+            employee=self.employee,
+            year=2025,
+            month=3,
+            status=Payroll.Status.DRAFT,
+        )
+
+        other_user = User.objects.create_user(
+            username='filter_payroll_other',
+            first_name='Other',
+            last_name='Payroll',
+            role=User.Role.EMPLOYEE,
+        )
+        other_employee = Employee.objects.create(
+            user=other_user,
+            department=self.employee.department,
+            designation=self.employee.designation,
+        )
+        Payroll.objects.create(
+            employee=other_employee,
+            year=2025,
+            month=2,
+            status=Payroll.Status.PAID,
+        )
+
+        self.client.force_login(self.admin_user)
+        response = self.client.get(
+            reverse('payroll_list'),
+            {
+                'month': '2025-02',
+                'employee': self.employee.pk,
+                'status': Payroll.Status.DRAFT,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            list(response.context['payroll_records'].values_list('pk', flat=True)),
+            [matching.pk],
+        )
+        filter_form = response.context['payroll_filter_form']
+        self.assertEqual(filter_form['month'].value(), '2025-02')
+        self.assertEqual(filter_form['employee'].value(), str(self.employee.pk))
+        self.assertEqual(filter_form['status'].value(), Payroll.Status.DRAFT)
+        self.assertNotIn('department', filter_form.fields)
+
+    def test_employee_payroll_filters_cannot_expand_record_visibility(self):
+        own_record = Payroll.objects.create(
+            employee=self.employee,
+            year=2025,
+            month=2,
+        )
+        other_user = User.objects.create_user(
+            username='filter_payroll_private',
+            first_name='Private',
+            last_name='Employee',
+            role=User.Role.EMPLOYEE,
+        )
+        other_employee = Employee.objects.create(
+            user=other_user,
+            department=self.employee.department,
+            designation=self.employee.designation,
+        )
+        Payroll.objects.create(
+            employee=other_employee,
+            year=2025,
+            month=2,
+        )
+
+        self.client.force_login(self.employee.user)
+        response = self.client.get(
+            reverse('payroll_list'),
+            {'employee': other_employee.pk},
+        )
+
+        self.assertEqual(
+            list(response.context['payroll_records'].values_list('pk', flat=True)),
+            [own_record.pk],
+        )
+        self.assertNotContains(response, other_user.get_full_name())
+        self.assertQuerySetEqual(
+            response.context['payroll_filter_form'].fields['employee'].queryset,
+            [self.employee],
+        )
+
+    def test_payroll_page_shows_no_records_found_for_no_matches(self):
+        self.client.force_login(self.admin_user)
+
+        response = self.client.get(
+            reverse('payroll_list'),
+            {'month': '2025-02'},
+        )
+
+        self.assertContains(response, 'No records found.')

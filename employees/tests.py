@@ -294,3 +294,63 @@ class EmployeeViewCrudTests(TestCase):
         self.assertTrue(Employee.objects.filter(pk=employee.pk).exists())
         self.assertTrue(User.objects.filter(pk=user.pk).exists())
 
+    def test_employee_list_combines_search_and_all_filters(self):
+        matching_user = User.objects.create_user(
+            username='filters.match',
+            first_name='Taylor',
+            last_name='Match',
+        )
+        matching = Employee.objects.create(
+            user=matching_user,
+            department=self.department,
+            designation=self.designation,
+            joined_on=date(2025, 3, 14),
+            status=Employee.Status.ACTIVE,
+        )
+
+        other_department = Department.objects.create(
+            name='Other Employee Dept',
+            code='OED',
+        )
+        other_department_role = Designation.objects.create(
+            department=other_department,
+            name='Support Analyst',
+        )
+        other_department_user = User.objects.create_user(
+            username='filters.other_department',
+            first_name='Taylor',
+            last_name='Other',
+        )
+        Employee.objects.create(
+            user=other_department_user,
+            department=other_department,
+            designation=other_department_role,
+            joined_on=date(2025, 3, 14),
+            status=Employee.Status.ACTIVE,
+        )
+
+        response = self.client.get(
+            reverse('employee_list'),
+            {
+                'q': 'Taylor',
+                'role': self.designation.name,
+                'status': Employee.Status.ACTIVE,
+                'joined_month': '2025-03',
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            list(response.context['employees'].values_list('pk', flat=True)),
+            [matching.pk],
+        )
+        self.assertNotIn('department', response.context['filter_form'].fields)
+        self.assertEqual(response.context['filter_form']['role'].value(), self.designation.name)
+        self.assertEqual(response.context['filter_form']['status'].value(), Employee.Status.ACTIVE)
+        self.assertEqual(response.context['filter_form']['joined_month'].value(), '2025-03')
+
+    def test_employee_list_shows_no_records_found_for_no_matches(self):
+        response = self.client.get(reverse('employee_list'), {'q': 'No matching employee'})
+
+        self.assertContains(response, 'No records found.')
+

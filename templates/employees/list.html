@@ -7,7 +7,35 @@
   <a class="btn btn-primary" href="{% url 'employee_create' %}">＋ Add employee</a>
 </div>
 <section class="data-panel">
-  <div class="table-tools"><form method="get" class="search-form"><input class="form-control" type="search" name="q" value="{{ query }}" placeholder="Search by name or ID" aria-label="Search employees"><button class="btn btn-light" type="submit">Search</button></form></div>
+  <div class="table-tools">
+    <form method="get" class="w-100">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-6 col-xl-3">
+          <label class="form-label" for="id_q">Search</label>
+          <input class="form-control" id="id_q" type="search" name="q" value="{{ query }}" placeholder="Search by name or ID" aria-label="Search employees">
+        </div>
+        <div class="col-md-6 col-xl-3">
+          <label class="form-label" for="{{ filter_form.role.id_for_label }}">Role</label>
+          {{ filter_form.role }}
+          {{ filter_form.role.errors }}
+        </div>
+        <div class="col-md-6 col-xl-3">
+          <label class="form-label" for="{{ filter_form.status.id_for_label }}">Status</label>
+          {{ filter_form.status }}
+          {{ filter_form.status.errors }}
+        </div>
+        <div class="col-md-6 col-xl-3">
+          <label class="form-label" for="{{ filter_form.joined_month.id_for_label }}">Joined month</label>
+          {{ filter_form.joined_month }}
+          {{ filter_form.joined_month.errors }}
+        </div>
+        <div class="col-12 d-flex justify-content-end gap-2">
+          <button class="btn btn-primary" type="submit">Apply</button>
+          <a class="btn btn-light" href="{% url 'employee_list' %}">Clear</a>
+        </div>
+      </div>
+    </form>
+  </div>
   <div class="table-responsive">
     <table class="table data-table">
       <thead><tr><th>EMPLOYEE</th><th>ROLE</th><th>JOINED</th><th>STATUS</th><th></th></tr></thead>
@@ -21,7 +49,7 @@
           <td class="text-end"><a class="table-action" href="{% url 'employee_update' item.pk %}" title="Edit employee" aria-label="Edit employee">✎</a><a class="table-action danger-action" href="{% url 'employee_delete' item.pk %}" title="Delete employee" aria-label="Delete employee">×</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="empty-state">{% if query %}No employees match your search.<br><a class="btn btn-sm btn-light" href="{% url 'employee_list' %}">Clear search</a>{% else %}No employees yet. Add the first employee.<br><a class="btn btn-sm btn-light" href="{% url 'employee_create' %}">Add employee</a>{% endif %}</td></tr>
+        <tr><td colspan="5" class="empty-state">No records found.{% if has_filters %}<br><a class="btn btn-sm btn-light" href="{% url 'employee_list' %}">Clear filters</a>{% else %}<br><a class="btn btn-sm btn-light" href="{% url 'employee_create' %}">Add employee</a>{% endif %}</td></tr>
         {% endfor %}
       </tbody>
     </table>

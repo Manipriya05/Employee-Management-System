@@ -56,16 +56,17 @@ class AssetWorkflowTests(TestCase):
         self.assertContains(response, 'Laptop')
 
         self.client.force_login(self.hr)
-        response = self.client.get(reverse('maintenance_list'))
+        response = self.client.get(reverse('assignment_list'))
         self.assertContains(response, 'Laptop')
         self.assertContains(response, 'Asset Employee')
         self.assertContains(response, '15 Jan 2026')
         self.assertContains(response, 'Assigned')
         self.assertContains(response, 'Development device')
+        self.assertContains(response, 'Return')
         self.assertNotContains(response, 'Repair and service history')
 
         response = self.client.post(reverse('assignment_return', args=[assignment.pk]))
-        self.assertRedirects(response, reverse('maintenance_list'))
+        self.assertRedirects(response, reverse('assignment_list'))
         assignment.refresh_from_db()
         self.assertIsNotNone(assignment.returned_at)
 
@@ -75,7 +76,7 @@ class AssetWorkflowTests(TestCase):
             'handover_date': '2026-02-01',
             'notes': 'Reissued',
         })
-        self.assertRedirects(response, reverse('maintenance_list'))
+        self.assertRedirects(response, reverse('assignment_list'))
 
         response = self.client.post(reverse('maintenance_create'), {
             'asset': asset.pk,
@@ -87,6 +88,11 @@ class AssetWorkflowTests(TestCase):
         self.assertTrue(AssetMaintenance.objects.filter(asset=asset).exists())
         response = self.client.get(reverse('maintenance_list'))
         self.assertContains(response, 'Laptop')
+        self.assertContains(response, 'Keyboard repair')
+        self.assertContains(response, '45.00')
+        self.assertNotContains(response, 'Asset Employee')
+
+        response = self.client.get(reverse('assignment_list'))
         self.assertContains(response, 'Asset Employee')
         self.assertContains(response, '15 Jan 2026')
         self.assertContains(response, '01 Feb 2026')

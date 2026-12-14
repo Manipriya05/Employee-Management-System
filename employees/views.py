@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from accounts.models import User
 from accounts.permissions import role_required
 from dashboard.utils import log_activity
-from .forms import EmployeeForm, EmployeeSelfServiceForm
+from .forms import EmployeeFilterForm, EmployeeForm, EmployeeSelfServiceForm
 from .models import Employee
 
 
@@ -18,10 +18,29 @@ def employee_list(request):
 	if not request.user.is_admin_or_hr:
 		return redirect('employee_detail', pk=request.user.employee_profile.pk)
 	query = request.GET.get('q', '').strip()
+	filter_form = EmployeeFilterForm(request.GET)
 	employees = Employee.objects.select_related('user', 'department', 'designation')
 	if query:
 		employees = employees.filter(Q(employee_id__icontains=query) | Q(user__first_name__icontains=query) | Q(user__last_name__icontains=query) | Q(designation__name__icontains=query))
-	return render(request, 'employees/list.html', {'employees': employees, 'query': query})
+	if filter_form.is_valid():
+		role = filter_form.cleaned_data['role']
+		status = filter_form.cleaned_data['status']
+		joined_month = filter_form.cleaned_data['joined_month']
+		if role:
+			employees = employees.filter(designation__name=role)
+		if status:
+			employees = employees.filter(status=status)
+		if joined_month:
+			employees = employees.filter(
+				joined_on__year=joined_month.year,
+				joined_on__month=joined_month.month,
+			)
+	return render(request, 'employees/list.html', {
+		'employees': employees,
+		'query': query,
+		'filter_form': filter_form,
+		'has_filters': bool(query or filter_form.has_changed()),
+	})
 
 
 @login_required

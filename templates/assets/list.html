@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-heading">
   <div><p class="eyebrow">EQUIPMENT AND INVENTORY</p><h1>Company assets</h1><p class="subheading">See what equipment the company owns, its condition and who is using it.</p></div>
-  {% if user.is_admin_or_hr %}<div class="heading-actions"><a class="btn btn-primary" href="{% url 'asset_create' %}">＋ Add asset</a><a class="btn btn-light" href="{% url 'maintenance_list' %}">Maintenance records</a></div>{% endif %}
+  {% if user.is_admin_or_hr %}<div class="heading-actions"><a class="btn btn-primary" href="{% url 'asset_create' %}">＋ Add asset</a><a class="btn btn-light" href="{% url 'assignment_list' %}">Assignments</a><a class="btn btn-light" href="{% url 'maintenance_list' %}">Maintenance records</a></div>{% endif %}
 </div>
 <section class="data-panel">
   <div class="table-responsive">
