@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% block title %}Employee List Report{% endblock %}
+{% block breadcrumb %}Employee List Report{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div><p class="eyebrow">REPORTS</p><h1>Employee List Report</h1><p class="subheading">View and export employee records.</p></div>
+</div>
+<section class="data-panel">
+  <div class="report-toolbar">
+    <div class="report-filter">
+      <div>
+        <label class="form-label" for="employeeReportSearch">Employee Name</label>
+        <input class="form-control" id="employeeReportSearch" type="search" value="{{ query }}" placeholder="Search employees by name" autocomplete="off">
+      </div>
+    </div>
+    {% if user.is_superuser or user.role == 'ADMIN' %}<a class="btn btn-primary report-download" id="employeeReportDownload" href="{% url 'export_report' 'employees' %}?q={{ query|urlencode }}">Download CSV</a>{% endif %}
+  </div>
+  <div class="table-responsive">
+    <table class="table data-table">
+      <thead><tr><th>EMPLOYEE ID</th><th>EMPLOYEE NAME</th><th>EMAIL</th><th>DEPARTMENT</th><th>DESIGNATION</th><th>STATUS</th><th>JOINED</th><th></th></tr></thead>
+      <tbody id="employeeReportRows">
+        {% for employee in employees %}
+        <tr data-report-row data-employee-name="{{ employee.user.get_full_name|default:employee.user.username }}">
+          <td>{{ employee.employee_id }}</td>
+          <td><strong>{{ employee.user.get_full_name|default:employee.user.username }}</strong></td>
+          <td>{{ employee.user.email|default:'—' }}</td>
+          <td>{{ employee.department.name }}</td>
+          <td>{{ employee.designation.name }}</td>
+          <td><span class="status-pill status-{{ employee.status|lower }}">{{ employee.get_status_display }}</span></td>
+          <td>{{ employee.joined_on|date:'d M Y'|default:'—' }}</td>
+          <td class="text-end">{% if user.is_superuser or user.role == 'ADMIN' %}<a class="btn btn-sm btn-light" href="{% url 'export_report_record' 'employees' employee.pk %}">Download CSV</a>{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr data-report-empty><td colspan="8" class="empty-state">No employee records are available.</td></tr>
+        {% endfor %}
+        {% if employees %}
+        <tr data-report-no-match hidden><td colspan="8" class="empty-state">No employees match your search.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  (function () {
+    const search = document.getElementById('employeeReportSearch');
+    const download = document.getElementById('employeeReportDownload');
+    const rows = Array.from(document.querySelectorAll('#employeeReportRows [data-report-row]'));
+    const noMatch = document.querySelector('#employeeReportRows [data-report-no-match]');
+
+    function updateReport() {
+      const query = search.value.trim();
+      const normalizedQuery = query.toLocaleLowerCase();
+      let visibleCount = 0;
+      rows.forEach(function (row) {
+        const matches = row.dataset.employeeName.toLocaleLowerCase().includes(normalizedQuery);
+        row.hidden = !matches;
+        if (matches) visibleCount += 1;
+      });
+      if (noMatch) noMatch.hidden = visibleCount > 0;
+      if (download) {
+        const url = new URL(download.href, window.location.origin);
+        if (query) url.searchParams.set('q', query);
+        else url.searchParams.delete('q');
+        download.href = url.pathname + url.search;
+      }
+    }
+
+    search.addEventListener('input', updateReport);
+    updateReport();
+  })();
+</script>
+{% endblock %}

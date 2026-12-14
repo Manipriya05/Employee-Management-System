@@ -32,4 +32,67 @@
   </div>
   {% endif %}
 </section>
+{% if is_admin %}
+<section class="quick-actions-panel">
+  <div class="quick-actions-heading">
+    <div><p class="eyebrow">SHORTCUTS</p><h2>Quick Actions</h2></div>
+  </div>
+  <div class="quick-action-grid">
+    <button class="btn btn-primary quick-action-button{% if section == 'employees' %} active{% endif %}" id="quickActionEmployees" type="button" data-profile-section="employees" aria-controls="profileEmployeesPanel" aria-pressed="{% if section == 'employees' %}true{% else %}false{% endif %}"><span class="nav-icon" aria-hidden="true">♙</span>Employees</button>
+    <button class="btn btn-primary quick-action-button{% if section == 'assets' %} active{% endif %}" id="quickActionAssets" type="button" data-profile-section="assets" aria-controls="profileAssetsPanel" aria-pressed="{% if section == 'assets' %}true{% else %}false{% endif %}"><span class="nav-icon" aria-hidden="true">▣</span>Assets</button>
+    <button class="btn btn-primary quick-action-button{% if section == 'leaves' %} active{% endif %}" id="quickActionLeaves" type="button" data-profile-section="leaves" aria-controls="profileLeavesPanel" aria-pressed="{% if section == 'leaves' %}true{% else %}false{% endif %}"><span class="nav-icon" aria-hidden="true">◷</span>Leaves</button>
+    <button class="btn btn-primary quick-action-button{% if section == 'performance-notes' %} active{% endif %}" id="quickActionPerformanceNotes" type="button" data-profile-section="performance-notes" aria-controls="profilePerformanceNotesPanel" aria-pressed="{% if section == 'performance-notes' %}true{% else %}false{% endif %}"><span class="nav-icon" aria-hidden="true">✎</span>Performance Notes</button>
+  </div>
+</section>
+{% include 'accounts/profile_sections/employees.html' %}
+{% include 'accounts/profile_sections/assets.html' %}
+{% include 'accounts/profile_sections/leaves.html' %}
+{% include 'accounts/profile_sections/performance_notes.html' %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if is_admin %}
+<script>
+  (function () {
+    const buttons = Array.from(document.querySelectorAll('[data-profile-section]'));
+    const panels = Array.from(document.querySelectorAll('[data-profile-section-panel]'));
+
+    function showSection(section, shouldScroll) {
+      const selectedPanel = panels.find(function (panel) {
+        return panel.dataset.profileSectionPanel === section;
+      });
+      if (!selectedPanel) return;
+
+      panels.forEach(function (panel) {
+        panel.hidden = panel.dataset.profileSectionPanel !== section;
+      });
+      buttons.forEach(function (button) {
+        const selected = button.dataset.profileSection === section;
+        button.classList.toggle('active', selected);
+        button.setAttribute('aria-pressed', String(selected));
+      });
+      if (shouldScroll) {
+        requestAnimationFrame(function () {
+          const quickActions = document.querySelector('.quick-actions-panel');
+          const targetTop = window.scrollY
+            + selectedPanel.getBoundingClientRect().top
+            - quickActions.offsetHeight
+            - 24;
+          window.scrollTo({
+            top: Math.max(0, targetTop),
+            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+          });
+        });
+      }
+    }
+
+    buttons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        showSection(button.dataset.profileSection, true);
+      });
+    });
+    showSection('{{ section }}', false);
+  })();
+</script>
+{% endif %}
 {% endblock %}

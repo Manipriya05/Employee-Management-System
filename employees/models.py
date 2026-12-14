@@ -28,6 +28,30 @@ class Employee(models.Model):
 
 	def __str__(self):
 		return f'{self.employee_id} - {self.user.get_full_name() or self.user.username}'
+
+
+class PerformanceNote(models.Model):
+	employee = models.ForeignKey(
+		Employee,
+		on_delete=models.CASCADE,
+		related_name='performance_notes',
+	)
+	note = models.TextField()
+	created_by = models.ForeignKey(
+		settings.AUTH_USER_MODEL,
+		on_delete=models.SET_NULL,
+		null=True,
+		blank=True,
+		related_name='created_performance_notes',
+	)
+	created_at = models.DateTimeField(auto_now_add=True)
+	updated_at = models.DateTimeField(auto_now=True)
+
+	class Meta:
+		ordering = ['-created_at', '-pk']
+
+	def __str__(self):
+		return f'Performance note for {self.employee}'
 from django.db import models
 
 # Create your models here.

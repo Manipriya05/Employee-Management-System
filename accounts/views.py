@@ -6,7 +6,9 @@ from django.contrib.auth.views import PasswordChangeView
 from django.urls import reverse_lazy
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import update_session_auth_hash
-from django.shortcuts import redirect, render
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from .forms import (
     AccountPasswordChangeForm,
@@ -14,7 +16,11 @@ from .forms import (
     ProfileForm,
 )
 from .models import User
-from employees.models import Employee
+from assets.views import build_asset_list_context
+from employees.forms import PerformanceNoteForm
+from employees.models import Employee, PerformanceNote
+from employees.views import build_employee_list_context
+from leaves.views import build_leave_list_context
 
 
 class EmployeeAuthenticationForm(AuthenticationForm):
@@ -91,8 +97,78 @@ class AccountPasswordChangeView(PasswordChangeView):
 
 @login_required
 def profile_view(request):
-    employee = getattr(request.user, 'employee_profile', None)
-    return render(request, 'accounts/profile.html', {'employee': employee})
+    is_admin = request.user.is_superuser or request.user.role == User.Role.ADMIN
+    if request.method == 'POST' and (
+        not is_admin or request.POST.get('section') != 'performance-notes'
+    ):
+        raise PermissionDenied
+
+    section = (
+        request.POST.get('section', '')
+        if request.method == 'POST'
+        else request.GET.get('section', '')
+    ) if is_admin else ''
+    if section not in {'employees', 'assets', 'leaves', 'performance-notes'}:
+        section = ''
+    context = {
+        'employee': getattr(request.user, 'employee_profile', None),
+        'is_admin': is_admin,
+        'section': section,
+    }
+
+    if is_admin:
+        context.update(build_employee_list_context(request))
+        context.update(build_asset_list_context(request))
+        context.update(build_leave_list_context(request))
+        editing_note = None
+        note_form = PerformanceNoteForm()
+        if request.method == 'GET':
+            note_id = request.GET.get('edit_note')
+            editing_note = (
+                get_object_or_404(PerformanceNote, pk=note_id)
+                if note_id
+                else None
+            )
+            note_form = PerformanceNoteForm(instance=editing_note)
+        else:
+            action = request.POST.get('action')
+            if action == 'delete_note':
+                note = get_object_or_404(
+                    PerformanceNote,
+                    pk=request.POST.get('note_id'),
+                )
+                note.delete()
+                messages.success(request, 'Performance note deleted.')
+                return redirect(f"{reverse('profile')}?section=performance-notes")
+            if action != 'save_note':
+                raise PermissionDenied
+            note_id = request.POST.get('note_id')
+            editing_note = (
+                get_object_or_404(PerformanceNote, pk=note_id)
+                if note_id
+                else None
+            )
+            note_form = PerformanceNoteForm(
+                request.POST,
+                instance=editing_note,
+            )
+            if note_form.is_valid():
+                note = note_form.save(commit=False)
+                if note.pk is None:
+                    note.created_by = request.user
+                note.save()
+                messages.success(request, 'Performance note saved.')
+                return redirect(f"{reverse('profile')}?section=performance-notes")
+        context.update({
+            'editing_note': editing_note,
+            'note_form': note_form,
+            'performance_notes': PerformanceNote.objects.select_related(
+                'employee__user',
+                'created_by',
+            ),
+        })
+
+    return render(request, 'accounts/profile.html', context)
 
 
 @login_required

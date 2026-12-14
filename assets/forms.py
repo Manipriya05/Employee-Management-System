@@ -15,36 +15,24 @@ class AssetFilterForm(forms.Form):
         label='Asset name',
         widget=forms.Select(attrs={'class': 'form-select'}),
     )
-    employee = forms.ModelChoiceField(
-        queryset=Employee.objects.none(),
+    employee = forms.CharField(
+        max_length=150,
         required=False,
-        empty_label='All employees',
         label='Employee name',
-        widget=forms.Select(attrs={'class': 'form-select'}),
+        strip=True,
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'Search employee name',
+            'autocomplete': 'off',
+        }),
     )
-    condition = forms.ChoiceField(
-        required=False,
-        choices=[('', 'All statuses')] + list(Asset.Condition.choices),
-        label='Status',
-        widget=forms.Select(attrs={'class': 'form-select'}),
-    )
-
-    def __init__(self, *args, user=None, **kwargs):
+    def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        names = Asset.objects.order_by('name').values_list('name', flat=True).distinct()
+        names = set(AssetCategory.objects.values_list('name', flat=True))
+        names.update(Asset.objects.values_list('name', flat=True).distinct())
         self.fields['name'].choices = [('', 'All asset names')] + [
-            (name, name) for name in names
+            (name, name) for name in sorted(names, key=str.casefold)
         ]
-        employees = Employee.objects.select_related('user').order_by(
-            'user__first_name',
-            'user__last_name',
-        )
-        if user and not user.is_admin_or_hr:
-            employees = employees.filter(user=user)
-        self.fields['employee'].queryset = employees
-        self.fields['employee'].label_from_instance = (
-            lambda employee: employee.user.get_full_name() or employee.user.username
-        )
 
 
 class AssetCategoryForm(forms.ModelForm):

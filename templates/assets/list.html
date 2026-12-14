@@ -4,34 +4,18 @@
 {% block content %}
 <div class="page-heading">
   <div><p class="eyebrow">EQUIPMENT AND INVENTORY</p><h1>Company assets</h1><p class="subheading">See what equipment the company owns, its condition and who is using it.</p></div>
-  {% if user.is_admin_or_hr %}<div class="heading-actions"><a class="btn btn-primary" href="{% url 'asset_create' %}">＋ Add asset</a>{% if user.is_superuser or user.role == 'ADMIN' %}<a class="btn btn-light" href="{% url 'asset_name_list' %}">Manage asset names</a>{% endif %}<a class="btn btn-light" href="{% url 'assignment_list' %}">Assignments</a><a class="btn btn-light" href="{% url 'maintenance_list' %}">Maintenance records</a></div>{% endif %}
+  <div class="heading-actions">
+    <button class="btn btn-light" type="button" data-bs-toggle="modal" data-bs-target="#assetFilterModal">
+      Filter By
+    </button>
+    {% if user.is_admin_or_hr %}
+      {% if user.is_superuser or user.role == 'ADMIN' %}<a class="btn btn-light" href="{% url 'asset_name_list' %}">Manage asset names</a>{% endif %}
+      <a class="btn btn-light" href="{% url 'assignment_list' %}">Assignments</a>
+      <a class="btn btn-primary" href="{% url 'asset_create' %}">＋ Add asset</a>
+    {% endif %}
+  </div>
 </div>
 <section class="data-panel">
-  <div class="table-tools">
-    <form method="get" class="w-100">
-      <div class="row g-2 align-items-end">
-        <div class="col-md-4">
-          <label class="form-label" for="{{ filter_form.name.id_for_label }}">Asset name</label>
-          {{ filter_form.name }}
-          {{ filter_form.name.errors }}
-        </div>
-        <div class="col-md-4">
-          <label class="form-label" for="{{ filter_form.employee.id_for_label }}">Employee name</label>
-          {{ filter_form.employee }}
-          {{ filter_form.employee.errors }}
-        </div>
-        <div class="col-md-4">
-          <label class="form-label" for="{{ filter_form.condition.id_for_label }}">Status</label>
-          {{ filter_form.condition }}
-          {{ filter_form.condition.errors }}
-        </div>
-        <div class="col-12 d-flex justify-content-end gap-2">
-          <button class="btn btn-primary" type="submit">Apply filters</button>
-          <a class="btn btn-light" href="{% url 'asset_list' %}">Clear filters</a>
-        </div>
-      </div>
-    </form>
-  </div>
   <div class="table-responsive">
     <table class="table data-table">
       <thead><tr><th>ASSET NAME</th><th>STATUS</th><th>EMPLOYEE NAME</th><th>HANDOVER DATE</th><th>DESCRIPTION</th><th></th></tr></thead>
@@ -63,4 +47,82 @@
     </table>
   </div>
 </section>
+<div class="modal fade" id="assetFilterModal" tabindex="-1" aria-labelledby="assetFilterModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow rounded-4">
+      <div class="modal-header border-bottom-0 pb-0">
+        <div>
+          <p class="eyebrow mb-1">COMPANY ASSETS</p>
+          <h2 class="modal-title fs-5" id="assetFilterModalLabel">Filter By</h2>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form method="get">
+        <div class="modal-body pt-3">
+          <div class="mb-3">
+            <div class="asset-name-filter" id="assetNameFilter">
+              <button
+                class="asset-name-trigger"
+                id="assetNameFilterToggle"
+                type="button"
+                aria-controls="assetNameOptions"
+                aria-expanded="false"
+              >
+                <span>Asset Name</span><span class="asset-name-chevron" aria-hidden="true">›</span>
+              </button>
+              <div class="asset-name-options" id="assetNameOptions" role="radiogroup" aria-label="Available asset names">
+                {% for value, label in filter_form.name.field.choices %}
+                <label class="asset-name-choice">
+                  <input
+                    class="form-check-input"
+                    type="radio"
+                    name="{{ filter_form.name.html_name }}"
+                    value="{{ value }}"
+                    {% if filter_form.name.value == value or not filter_form.name.value and not value %}checked{% endif %}
+                  >
+                  <span>{{ label }}</span>
+                </label>
+                {% endfor %}
+              </div>
+            </div>
+            {% for error in filter_form.name.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="{{ filter_form.employee.id_for_label }}">Employee Name</label>
+            {{ filter_form.employee }}
+            {% for error in filter_form.employee.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+          </div>
+        </div>
+        <div class="modal-footer border-top-0 pt-0">
+          <a class="btn btn-light me-auto" href="{% url 'asset_list' %}">Clear Filters</a>
+          <button class="btn btn-primary" type="submit">Apply Filters</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  (function () {
+    const filter = document.getElementById('assetNameFilter');
+    const toggle = document.getElementById('assetNameFilterToggle');
+    const options = document.getElementById('assetNameOptions');
+
+    function setOpen(isOpen) {
+      filter.classList.toggle('is-open', isOpen);
+      toggle.setAttribute('aria-expanded', String(isOpen));
+    }
+
+    toggle.addEventListener('click', function () {
+      setOpen(!filter.classList.contains('is-open'));
+    });
+    options.addEventListener('change', function () {
+      setOpen(false);
+    });
+    document.addEventListener('click', function (event) {
+      if (!filter.contains(event.target)) setOpen(false);
+    });
+  })();
+</script>
 {% endblock %}

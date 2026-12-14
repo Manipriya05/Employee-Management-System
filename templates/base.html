@@ -33,8 +33,8 @@
     {% if user.is_admin_or_hr %}
     <div class="nav-caption nav-caption-spaced">REPORTS</div>
     <nav class="side-nav">
-      <a href="{% url 'export_report' 'employees' %}" class="nav-link"><span class="nav-icon">▤</span>Employee list</a>
-      <a href="{% url 'export_report' 'leaves' %}" class="nav-link"><span class="nav-icon">▤</span>Leave request list</a>
+      <a href="{% url 'employee_list_report' %}" class="nav-link"><span class="nav-icon">▤</span>Employee list</a>
+      <a href="{% url 'leave_request_report' %}" class="nav-link"><span class="nav-icon">▤</span>Leave request list</a>
       <a href="{% url 'export_report' 'payroll' %}" class="nav-link"><span class="nav-icon">▤</span>Payroll list</a>
       <a href="{% url 'export_report' 'assets' %}" class="nav-link"><span class="nav-icon">▤</span>Asset list</a>
       <a href="{% url 'export_report' 'available-assets' %}" class="nav-link"><span class="nav-icon">▤</span>Available assets</a>

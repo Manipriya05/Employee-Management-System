@@ -17,6 +17,10 @@ from .models import Employee
 def employee_list(request):
 	if not request.user.is_admin_or_hr:
 		return redirect('employee_detail', pk=request.user.employee_profile.pk)
+	return render(request, 'employees/list.html', build_employee_list_context(request))
+
+
+def build_employee_list_context(request):
 	query = request.GET.get('q', '').strip()
 	filter_form = EmployeeFilterForm(request.GET)
 	employees = Employee.objects.select_related('user', 'department', 'designation')
@@ -35,12 +39,12 @@ def employee_list(request):
 				joined_on__year=joined_month.year,
 				joined_on__month=joined_month.month,
 			)
-	return render(request, 'employees/list.html', {
+	return {
 		'employees': employees,
 		'query': query,
 		'filter_form': filter_form,
 		'has_filters': bool(query or filter_form.has_changed()),
-	})
+	}
 
 
 @login_required

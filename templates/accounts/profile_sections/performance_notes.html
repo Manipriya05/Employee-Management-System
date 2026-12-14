@@ -1,0 +1,55 @@
+<section class="data-panel profile-feature-panel" id="profilePerformanceNotesPanel" data-profile-section-panel="performance-notes"{% if section != 'performance-notes' %} hidden{% endif %}>
+  <div class="profile-feature-heading">
+    <div><p class="eyebrow">EMPLOYEE DEVELOPMENT</p><h2>Performance Notes</h2><p class="subheading">Create and manage employee-specific performance notes.</p></div>
+    <a class="btn btn-light" href="{% url 'profile' %}">Back to Profile overview</a>
+  </div>
+  <div class="performance-note-layout">
+    <form method="post" action="{% url 'profile' %}?section=performance-notes" class="performance-note-form">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="performance-notes">
+      <input type="hidden" name="action" value="save_note">
+      {% if editing_note %}<input type="hidden" name="note_id" value="{{ editing_note.pk }}">{% endif %}
+      <h3>{% if editing_note %}Edit performance note{% else %}Add performance note{% endif %}</h3>
+      <div class="mb-3">
+        <label class="form-label" for="{{ note_form.employee.id_for_label }}">{{ note_form.employee.label }}</label>
+        {{ note_form.employee }}
+        {% for error in note_form.employee.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="{{ note_form.note.id_for_label }}">{{ note_form.note.label }}</label>
+        {{ note_form.note }}
+        {% for error in note_form.note.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+      </div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-primary" type="submit">{% if editing_note %}Save changes{% else %}Add note{% endif %}</button>
+        {% if editing_note %}<a class="btn btn-light" href="{% url 'profile' %}?section=performance-notes">Cancel</a>{% endif %}
+      </div>
+    </form>
+    <div class="table-responsive">
+      <table class="table data-table">
+        <thead><tr><th>EMPLOYEE</th><th>PERFORMANCE NOTE</th><th>UPDATED</th><th></th></tr></thead>
+        <tbody>
+          {% for item in performance_notes %}
+          <tr>
+            <td><strong>{{ item.employee.user.get_full_name|default:item.employee.user.username }}</strong><small>{{ item.employee.employee_id }}</small></td>
+            <td class="reason-cell">{{ item.note|linebreaksbr }}</td>
+            <td>{{ item.updated_at|date:'d M Y' }}</td>
+            <td class="text-end">
+              <a class="table-action" href="{% url 'profile' %}?section=performance-notes&amp;edit_note={{ item.pk }}" title="Edit note" aria-label="Edit note">✎</a>
+              <form method="post" action="{% url 'profile' %}?section=performance-notes" class="inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="section" value="performance-notes">
+                <input type="hidden" name="action" value="delete_note">
+                <input type="hidden" name="note_id" value="{{ item.pk }}">
+                <button class="table-action danger-action" type="submit" title="Delete note" aria-label="Delete note">×</button>
+              </form>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" class="empty-state">No performance notes have been added.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>

@@ -20,6 +20,10 @@ from .utils import MONTHLY_ACCRUAL_CODES, leave_request_fits
 
 @login_required
 def leave_list(request):
+	return render(request, 'leaves/list.html', build_leave_list_context(request))
+
+
+def build_leave_list_context(request):
 	requests = LeaveRequest.objects.select_related('employee__user', 'leave_type', 'reviewer')
 	requests = requests.filter(leave_type__code__in=MONTHLY_ACCRUAL_CODES)
 	balances = []
@@ -28,7 +32,7 @@ def leave_list(request):
 		requests = requests.filter(employee=employee)
 		today = timezone.localdate()
 		balances = balances_for_year(employee, today.year, today=today)
-	return render(request, 'leaves/list.html', {'leave_requests': requests, 'balances': balances})
+	return {'leave_requests': requests, 'balances': balances}
 
 
 @login_required

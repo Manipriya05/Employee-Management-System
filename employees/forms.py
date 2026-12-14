@@ -6,7 +6,7 @@ from django.utils.crypto import get_random_string
 from collections import OrderedDict
 
 from departments.models import Designation
-from .models import Employee
+from .models import Employee, PerformanceNote
 
 User = get_user_model()
 
@@ -220,3 +220,20 @@ class EmployeeSelfServiceForm(forms.ModelForm):
             employee.user.email = self.cleaned_data['email']
             employee.user.save(update_fields=['email'])
         return employee
+
+
+class PerformanceNoteForm(forms.ModelForm):
+    class Meta:
+        model = PerformanceNote
+        fields = ['employee', 'note']
+        labels = {'employee': 'Employee', 'note': 'Performance note'}
+        widgets = {
+            'employee': forms.Select(attrs={'class': 'form-select'}),
+            'note': forms.Textarea(attrs={'class': 'form-control', 'rows': 4}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['employee'].queryset = Employee.objects.select_related(
+            'user',
+        ).order_by('employee_id')

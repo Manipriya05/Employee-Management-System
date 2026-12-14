@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from .models import User
 from departments.models import Department, Designation
-from employees.models import Employee
+from employees.models import Employee, PerformanceNote
 
 
 class ProfileTests(TestCase):
@@ -85,6 +85,93 @@ class ProfileTests(TestCase):
                 response = self.client.get(reverse(route))
                 self.assertEqual(response.status_code, 302)
                 self.assertIn(reverse('login'), response.url)
+
+    def test_admin_quick_actions_render_sections_on_the_profile_url(self):
+        self.client.force_login(self.admin)
+        overview = self.client.get(reverse('profile'))
+        sections = {
+            'employees': 'Employees',
+            'assets': 'Company Assets',
+            'leaves': 'Leave Requests',
+            'performance-notes': 'Performance Notes',
+        }
+        for section in sections:
+            self.assertContains(overview, f'data-profile-section="{section}"')
+
+        for section, heading in sections.items():
+            with self.subTest(section=section):
+                response = self.client.get(
+                    reverse('profile'),
+                    {'section': section},
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.wsgi_request.path, reverse('profile'))
+                self.assertContains(response, 'Quick Actions')
+                self.assertContains(response, heading)
+
+    def test_admin_can_add_edit_and_delete_employee_performance_notes(self):
+        self.client.force_login(self.admin)
+        profile_url = reverse('profile')
+        add_response = self.client.post(profile_url, {
+            'section': 'performance-notes',
+            'action': 'save_note',
+            'employee': self.employee.pk,
+            'note': 'Strong collaboration.',
+        })
+
+        self.assertRedirects(
+            add_response,
+            f'{profile_url}?section=performance-notes',
+        )
+        note = PerformanceNote.objects.get(employee=self.employee)
+        self.assertEqual(note.created_by, self.admin)
+
+        edit_response = self.client.post(profile_url, {
+            'section': 'performance-notes',
+            'action': 'save_note',
+            'note_id': note.pk,
+            'employee': self.employee.pk,
+            'note': 'Consistently strong collaboration.',
+        })
+
+        self.assertRedirects(
+            edit_response,
+            f'{profile_url}?section=performance-notes',
+        )
+        note.refresh_from_db()
+        self.assertEqual(note.note, 'Consistently strong collaboration.')
+        self.assertContains(
+            self.client.get(profile_url, {'section': 'performance-notes'}),
+            'Consistently strong collaboration.',
+        )
+
+        delete_response = self.client.post(profile_url, {
+            'section': 'performance-notes',
+            'action': 'delete_note',
+            'note_id': note.pk,
+        })
+
+        self.assertRedirects(
+            delete_response,
+            f'{profile_url}?section=performance-notes',
+        )
+        self.assertFalse(PerformanceNote.objects.filter(pk=note.pk).exists())
+
+    def test_non_admin_cannot_access_admin_quick_actions_or_manage_notes(self):
+        self.client.force_login(self.employee_user)
+
+        response = self.client.get(reverse('profile'))
+        self.assertNotContains(response, 'Quick Actions')
+        self.assertEqual(
+            self.client.post(reverse('profile'), {
+                'section': 'performance-notes',
+                'action': 'save_note',
+                'employee': self.employee.pk,
+                'note': 'Unauthorized note.',
+            }).status_code,
+            403,
+        )
+        self.assertFalse(PerformanceNote.objects.exists())
 
 
 class PasswordChangeTests(TestCase):

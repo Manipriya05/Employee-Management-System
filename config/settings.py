@@ -135,30 +135,53 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+# DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
+# if DEBUG:
+#     DATABASES = {
+#         'default': {
+#             'ENGINE': 'django.db.backends.sqlite3',
+#             'NAME': BASE_DIR / 'db.sqlite3',
+#         }
+#     }
+# else:
+#     if not DATABASE_URL:
+#         raise ImproperlyConfigured(
+#             'Set DATABASE_URL to the existing PostgreSQL database when DEBUG is disabled.'
+#         )
+#     if not DATABASE_URL.startswith(('postgres://', 'postgresql://')):
+#         raise ImproperlyConfigured(
+#             'DATABASE_URL must reference PostgreSQL when DEBUG is disabled.'
+#         )
+#     DATABASES = {
+#         'default': dj_database_url.config(
+#             default=DATABASE_URL,
+#             conn_max_age=600,
+#             ssl_require=DATABASE_URL.startswith(('postgres://', 'postgresql://')),
+#         )
+#     }
+
+
+
+
 DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
-if DEBUG:
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
-        }
-    }
-else:
-    if not DATABASE_URL:
-        raise ImproperlyConfigured(
-            'Set DATABASE_URL to the existing PostgreSQL database when DEBUG is disabled.'
-        )
-    if not DATABASE_URL.startswith(('postgres://', 'postgresql://')):
-        raise ImproperlyConfigured(
-            'DATABASE_URL must reference PostgreSQL when DEBUG is disabled.'
-        )
-    DATABASES = {
-        'default': dj_database_url.config(
-            default=DATABASE_URL,
-            conn_max_age=600,
-            ssl_require=DATABASE_URL.startswith(('postgres://', 'postgresql://')),
-        )
-    }
+
+if not DATABASE_URL:
+    raise ImproperlyConfigured(
+        'DATABASE_URL is missing. Check your .env file.'
+    )
+
+if not DATABASE_URL.startswith(('postgres://', 'postgresql://')):
+    raise ImproperlyConfigured(
+        'DATABASE_URL must reference PostgreSQL.'
+    )
+
+DATABASES = {
+    'default': dj_database_url.config(
+        default=DATABASE_URL,
+        conn_max_age=600,
+        ssl_require=True,
+    )
+}
 
 AUTH_USER_MODEL = 'accounts.User'
 LOGIN_URL = 'login'

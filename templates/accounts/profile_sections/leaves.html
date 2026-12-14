@@ -1,0 +1,30 @@
+<section class="data-panel profile-feature-panel" id="profileLeavesPanel" data-profile-section-panel="leaves"{% if section != 'leaves' %} hidden{% endif %}>
+  <div class="profile-feature-heading">
+    <div><p class="eyebrow">TIME OFF</p><h2>Leave Requests</h2><p class="subheading">Review employee leave requests.</p></div>
+    <div class="heading-actions"><a class="btn btn-light" href="{% url 'profile' %}">Back to Profile overview</a><a class="btn btn-light" href="{% url 'leave_calendar' %}">View calendar</a></div>
+  </div>
+  <div class="table-responsive">
+    <table class="table data-table">
+      <thead><tr><th>EMPLOYEE</th><th>LEAVE TYPE</th><th>DATES</th><th>REASON</th><th>STATUS</th><th></th></tr></thead>
+      <tbody>
+        {% for item in leave_requests %}
+        <tr>
+          <td><strong>{{ item.employee.user.get_full_name }}</strong><small>{{ item.employee.employee_id }}</small></td>
+          <td>{{ item.leave_type.name }}</td>
+          <td>{{ item.start_date|date:'d M Y' }} – {{ item.end_date|date:'d M Y' }}<small>{% if item.duration == 'HALF' %}Half day (0.5 day){% else %}{{ item.days }} day{{ item.days|pluralize }}{% endif %}</small></td>
+          <td class="reason-cell">{{ item.reason }}</td>
+          <td><span class="status-pill status-{{ item.status|lower }}">{% if item.status == 'REJECTED' %}Declined{% else %}{{ item.get_status_display }}{% endif %}</span></td>
+          <td class="text-end">
+            {% if item.status == 'PENDING' %}
+            <form method="post" action="{% url 'leave_review' item.pk 'approve' %}" class="inline-form">{% csrf_token %}<button class="btn btn-sm btn-outline-success">Approve</button></form>
+            <form method="post" action="{% url 'leave_review' item.pk 'reject' %}" class="inline-form">{% csrf_token %}<button class="btn btn-sm btn-outline-danger">Decline</button></form>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="empty-state">No leave requests are available.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>

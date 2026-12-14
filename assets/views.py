@@ -19,29 +19,39 @@ from .models import Asset, AssetAssignment, AssetCategory, AssetMaintenance
 
 @login_required
 def asset_list(request):
-	filter_form = AssetFilterForm(request.GET, user=request.user)
+	return render(request, 'assets/list.html', build_asset_list_context(request))
+
+
+def build_asset_list_context(request):
+	filter_form = AssetFilterForm(request.GET)
 	assets = Asset.objects.select_related('category').prefetch_related('assignments__employee__user')
 	if not request.user.is_admin_or_hr:
 		assets = assets.filter(assignments__employee__user=request.user, assignments__returned_at__isnull=True).distinct()
 	if filter_form.is_valid():
 		name = filter_form.cleaned_data['name']
-		employee = filter_form.cleaned_data['employee']
-		condition = filter_form.cleaned_data['condition']
+		employee_name = filter_form.cleaned_data['employee']
 		if name:
 			assets = assets.filter(name=name)
-		if employee:
+		if employee_name:
 			assets = assets.filter(
-				assignments__employee=employee,
 				assignments__returned_at__isnull=True,
+			).annotate(
+				assigned_employee_name=Concat(
+					'assignments__employee__user__first_name',
+					Value(' '),
+					'assignments__employee__user__last_name',
+				),
+			).filter(
+				Q(assigned_employee_name__icontains=employee_name)
+				| Q(assignments__employee__user__first_name__icontains=employee_name)
+				| Q(assignments__employee__user__last_name__icontains=employee_name)
 			)
-		if condition:
-			assets = assets.filter(condition=condition)
 		assets = assets.distinct()
-	return render(request, 'assets/list.html', {
+	return {
 		'assets': assets,
 		'filter_form': filter_form,
 		'has_filters': filter_form.has_changed(),
-	})
+	}
 
 
 @role_required(User.Role.ADMIN, User.Role.HR)

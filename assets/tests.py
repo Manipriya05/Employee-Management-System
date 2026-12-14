@@ -51,7 +51,7 @@ class AssetWorkflowTests(TestCase):
         self.assertContains(response, 'Asset Employee')
         self.assertContains(response, '15 Jan 2026')
         self.assertContains(response, '＋ Add asset')
-        self.assertContains(response, 'Maintenance records')
+        self.assertNotContains(response, 'Maintenance records')
         self.assertNotContains(response, 'Assign asset')
         self.assertNotContains(response, 'Record maintenance')
 
@@ -290,13 +290,13 @@ class AssetWorkflowTests(TestCase):
             employee=self.employee,
             assigned_by=self.hr,
         )
-        wrong_status = Asset.objects.create(
+        same_employee_other_status = Asset.objects.create(
             name='Laptop',
             category=self.category,
             condition=Asset.Condition.FAIR,
         )
         AssetAssignment.objects.create(
-            asset=wrong_status,
+            asset=same_employee_other_status,
             employee=self.employee,
             assigned_by=self.hr,
         )
@@ -325,34 +325,77 @@ class AssetWorkflowTests(TestCase):
             reverse('asset_list'),
             {
                 'name': 'Laptop',
-                'employee': self.employee.pk,
-                'condition': Asset.Condition.GOOD,
+                'employee': 'sSeT emP',
             },
         )
 
-        self.assertEqual(
-            list(response.context['assets'].values_list('pk', flat=True)),
-            [matching.pk],
+        self.assertCountEqual(
+            response.context['assets'].values_list('pk', flat=True),
+            [matching.pk, same_employee_other_status.pk],
         )
         self.assertEqual(response.context['filter_form']['name'].value(), 'Laptop')
         self.assertEqual(
             response.context['filter_form']['employee'].value(),
-            str(self.employee.pk),
+            'sSeT emP',
         )
         self.assertEqual(
-            response.context['filter_form']['condition'].value(),
-            Asset.Condition.GOOD,
+            list(response.context['filter_form'].fields),
+            ['name', 'employee'],
         )
-        self.assertContains(response, 'Clear filters')
+        self.assertEqual(
+            response.context['filter_form'].fields['employee'].widget.input_type,
+            'text',
+        )
+        self.assertContains(response, 'Filter By')
+        self.assertContains(response, 'Clear Filters')
+        self.assertContains(response, 'placeholder="Search employee name"')
+        self.assertContains(response, 'id="assetFilterModal"')
 
     def test_asset_list_shows_empty_filter_result(self):
         Asset.objects.create(name='Laptop', category=self.category)
         response = self.client.get(
             reverse('asset_list'),
-            {'name': 'Laptop', 'condition': Asset.Condition.NEEDS_REPAIR},
+            {'name': 'Laptop', 'employee': 'No matching employee'},
         )
 
         self.assertContains(response, 'No assets match these filters.')
+
+    def test_asset_name_filter_includes_available_names_and_clear_resets_results(self):
+        laptop = Asset.objects.create(name='Laptop', category=self.category)
+        AssetAssignment.objects.create(
+            asset=laptop,
+            employee=self.employee,
+            assigned_by=self.hr,
+        )
+        Asset.objects.create(name='Desktop', category=self.category)
+
+        filtered_response = self.client.get(
+            reverse('asset_list'),
+            {'name': 'Laptop', 'employee': 'asset emp'},
+        )
+        self.assertEqual(
+            list(filtered_response.context['assets'].values_list('pk', flat=True)),
+            [laptop.pk],
+        )
+        self.assertIn(
+            ('Test equipment', 'Test equipment'),
+            filtered_response.context['filter_form'].fields['name'].choices,
+        )
+        self.assertContains(filtered_response, 'Clear Filters')
+
+        cleared_response = self.client.get(reverse('asset_list'))
+        self.assertEqual(cleared_response.context['assets'].count(), 2)
+        self.assertFalse(cleared_response.context['filter_form'].has_changed())
+
+    def test_admin_header_orders_add_asset_last_and_hides_maintenance_link(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse('asset_list'))
+        page = response.content.decode()
+
+        self.assertLess(page.index('Filter By'), page.index('Manage asset names'))
+        self.assertLess(page.index('Manage asset names'), page.index('Assignments'))
+        self.assertLess(page.index('Assignments'), page.index('＋ Add asset'))
+        self.assertNotContains(response, 'Maintenance records')
 
     def test_asset_employee_search_returns_partial_name_matches(self):
         response = self.client.get(
