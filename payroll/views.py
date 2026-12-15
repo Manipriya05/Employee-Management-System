@@ -1,18 +1,22 @@
 import csv
+from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Max
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import User
 from accounts.permissions import role_required
 from dashboard.utils import log_activity
 from employees.models import Employee
+from leaves.utils import MONTHLY_CL_SL_ALLOWANCE, approved_monthly_leave_totals
 from .forms import PayrollFilterForm, PayrollForm, SalaryStructureForm
 from .models import Payroll, Payslip, SalaryStructure
 from reports.utils import write_csv_row
@@ -93,7 +97,54 @@ def payroll_create(request):
 			log_activity(request.user, 'Generated salary', payroll)
 		messages.success(request, 'Monthly salary record generated from the saved salary details.')
 		return redirect('payroll_list')
-	return render(request, 'shared/form.html', {'form': form, 'title': 'Generate monthly salary', 'cancel_url': 'payroll_list'})
+	return render(request, 'shared/form.html', {
+		'form': form,
+		'title': 'Generate monthly salary',
+		'cancel_url': 'payroll_list',
+		'payroll_preview_url': reverse('payroll_preview'),
+	})
+
+
+@role_required(User.Role.ADMIN, User.Role.HR)
+def payroll_preview(request):
+	try:
+		employee_id = int(request.GET.get('employee', ''))
+		year, month = map(int, request.GET.get('period_date', '').split('-'))
+		date(year, month, 1)
+	except (TypeError, ValueError):
+		return JsonResponse({'error': 'Select an employee and a valid salary month.'}, status=400)
+
+	employee = get_object_or_404(Employee.objects.select_related('user'), pk=employee_id)
+	totals = approved_monthly_leave_totals([employee.pk], year, month)[employee.pk]
+	cl_sl_days = totals['CL'] + totals['SL']
+	lop_days = max(Decimal('0'), cl_sl_days - MONTHLY_CL_SL_ALLOWANCE)
+	try:
+		structure = employee.salary_structure
+	except SalaryStructure.DoesNotExist:
+		basic = None
+		other_deductions = Decimal('0.00')
+	else:
+		basic = structure.basic
+		other_deductions = structure.other_deductions
+	lop_deduction = (
+		(basic / Decimal('30') * lop_days).quantize(
+			Decimal('0.01'),
+			rounding=ROUND_HALF_UP,
+		)
+		if basic is not None
+		else Decimal('0.00')
+	)
+	return JsonResponse({
+		'basic': str(basic) if basic is not None else None,
+		'other_deductions': str(other_deductions),
+		'cl_days': format(totals['CL'].quantize(Decimal('0.1')), 'f'),
+		'sl_days': format(totals['SL'].quantize(Decimal('0.1')), 'f'),
+		'cl_sl_days': format(cl_sl_days.quantize(Decimal('0.1')), 'f'),
+		'wfh_days': format(totals['WFH'].quantize(Decimal('0.1')), 'f'),
+		'allowed_days': format(MONTHLY_CL_SL_ALLOWANCE, 'f'),
+		'lop_days': format(lop_days.quantize(Decimal('0.1')), 'f'),
+		'lop_deduction': str(lop_deduction),
+	})
 
 
 @role_required(User.Role.ADMIN, User.Role.HR)
@@ -145,9 +196,12 @@ def payslip_download(request, pk):
 	write_csv_row(writer, ['Employee', payroll.employee.user.get_full_name()])
 	write_csv_row(writer, ['Employee ID', payroll.employee.employee_id])
 	write_csv_row(writer, ['Period', payroll.period_date.strftime('%A, %d %B %Y') if payroll.period_date else f'{payroll.year}-{payroll.month:02d}'])
-	write_csv_row(writer, ['Basic', payroll.basic])
+	write_csv_row(writer, ['Basic Salary', payroll.basic])
 	write_csv_row(writer, ['Gross', payroll.gross])
-	write_csv_row(writer, ['Deductions', payroll.deductions])
-	write_csv_row(writer, ['Net pay', payroll.net])
+	write_csv_row(writer, ['CL + SL Used', payroll.cl_sl_days])
+	write_csv_row(writer, ['LOP Days', payroll.lop_days])
+	write_csv_row(writer, ['LOP Deduction', payroll.lop_deduction])
+	write_csv_row(writer, ['Other Deductions', payroll.other_deductions])
+	write_csv_row(writer, ['Final Net Salary', payroll.net])
 	write_csv_row(writer, ['Status', payroll.get_status_display()])
 	return response

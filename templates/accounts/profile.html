@@ -6,6 +6,17 @@
   <div><p class="eyebrow">MY ACCOUNT</p><h1>{{ user.get_full_name|default:user.username }}</h1><p class="subheading">{{ user.get_role_display }}</p></div>
   <div class="heading-actions"><a class="btn btn-light" href="{% url 'password_change' %}">Change password</a><a class="btn btn-primary" href="{% url 'profile_edit' %}">Edit profile</a></div>
 </div>
+{% if is_admin %}
+<section class="quick-actions-panel">
+  <div class="quick-actions-heading"><h2>Quick Actions</h2></div>
+  <div class="quick-action-grid">
+    <button class="btn btn-primary quick-action-button{% if section == 'employees' %} active{% endif %}" id="quickActionEmployees" type="button" data-profile-section="employees" aria-controls="profileEmployeesPanel" aria-pressed="{% if section == 'employees' %}true{% else %}false{% endif %}"><span class="nav-icon" aria-hidden="true">♙</span>Employees</button>
+    <button class="btn btn-primary quick-action-button{% if section == 'assets' %} active{% endif %}" id="quickActionAssets" type="button" data-profile-section="assets" aria-controls="profileAssetsPanel" aria-pressed="{% if section == 'assets' %}true{% else %}false{% endif %}"><span class="nav-icon" aria-hidden="true">▣</span>Assets</button>
+    <button class="btn btn-primary quick-action-button{% if section == 'leaves' %} active{% endif %}" id="quickActionLeaves" type="button" data-profile-section="leaves" aria-controls="profileLeavesPanel" aria-pressed="{% if section == 'leaves' %}true{% else %}false{% endif %}"><span class="nav-icon" aria-hidden="true">◷</span>Leaves</button>
+    <button class="btn btn-primary quick-action-button{% if section == 'performance-notes' %} active{% endif %}" id="quickActionPerformanceNotes" type="button" data-profile-section="performance-notes" aria-controls="profilePerformanceNotesPanel" aria-pressed="{% if section == 'performance-notes' %}true{% else %}false{% endif %}"><span class="nav-icon" aria-hidden="true">✎</span>Performance Notes</button>
+  </div>
+</section>
+{% endif %}
 <section class="data-panel profile-details">
   <div class="profile-section">
     <p class="profile-section-title">ACCOUNT DETAILS</p>
@@ -33,17 +44,6 @@
   {% endif %}
 </section>
 {% if is_admin %}
-<section class="quick-actions-panel">
-  <div class="quick-actions-heading">
-    <div><p class="eyebrow">SHORTCUTS</p><h2>Quick Actions</h2></div>
-  </div>
-  <div class="quick-action-grid">
-    <button class="btn btn-primary quick-action-button{% if section == 'employees' %} active{% endif %}" id="quickActionEmployees" type="button" data-profile-section="employees" aria-controls="profileEmployeesPanel" aria-pressed="{% if section == 'employees' %}true{% else %}false{% endif %}"><span class="nav-icon" aria-hidden="true">♙</span>Employees</button>
-    <button class="btn btn-primary quick-action-button{% if section == 'assets' %} active{% endif %}" id="quickActionAssets" type="button" data-profile-section="assets" aria-controls="profileAssetsPanel" aria-pressed="{% if section == 'assets' %}true{% else %}false{% endif %}"><span class="nav-icon" aria-hidden="true">▣</span>Assets</button>
-    <button class="btn btn-primary quick-action-button{% if section == 'leaves' %} active{% endif %}" id="quickActionLeaves" type="button" data-profile-section="leaves" aria-controls="profileLeavesPanel" aria-pressed="{% if section == 'leaves' %}true{% else %}false{% endif %}"><span class="nav-icon" aria-hidden="true">◷</span>Leaves</button>
-    <button class="btn btn-primary quick-action-button{% if section == 'performance-notes' %} active{% endif %}" id="quickActionPerformanceNotes" type="button" data-profile-section="performance-notes" aria-controls="profilePerformanceNotesPanel" aria-pressed="{% if section == 'performance-notes' %}true{% else %}false{% endif %}"><span class="nav-icon" aria-hidden="true">✎</span>Performance Notes</button>
-  </div>
-</section>
 {% include 'accounts/profile_sections/employees.html' %}
 {% include 'accounts/profile_sections/assets.html' %}
 {% include 'accounts/profile_sections/leaves.html' %}

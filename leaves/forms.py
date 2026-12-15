@@ -1,12 +1,25 @@
-import calendar
-
 from django import forms
 
-from .models import LeaveRequest
-from .utils import MONTHLY_ACCRUAL_CODES, leave_request_fits
+from .models import LeaveRequest, LeaveType
+from .utils import MONTHLY_ACCRUAL_CODES
+
+
+class LeaveTypeChoiceField(forms.ModelChoiceField):
+    STANDARD_DURATIONS = {
+        'CL': '0.5 day',
+        'SL': '0.5 day',
+        'WFH': '1 day',
+    }
+
+    def label_from_instance(self, obj):
+        duration = self.STANDARD_DURATIONS.get(obj.code)
+        if duration:
+            return f'{obj.name} ({obj.code}) - standard {duration}'
+        return obj.name
 
 
 class LeaveRequestForm(forms.ModelForm):
+    leave_type = LeaveTypeChoiceField(queryset=LeaveType.objects.all())
     duration = forms.ChoiceField(
         choices=LeaveRequest.Duration.choices,
         label='Duration',
@@ -49,28 +62,16 @@ class LeaveRequestForm(forms.ModelForm):
             and start != end
         ):
             self.add_error('end_date', 'Half-day leave can only be requested for a single date.')
-        if (
-            self.employee
-            and leave_type
-            and leave_type.code in MONTHLY_ACCRUAL_CODES
-            and start
-            and end
-            and duration
-            and end >= start
-            and (duration != LeaveRequest.Duration.HALF_DAY or start == end)
-        ):
-            fits, available, month = leave_request_fits(
-                self.employee,
-                leave_type,
-                start,
-                end,
-                duration,
-            )
-            if not fits:
-                month_name = calendar.month_name[month.month]
-                self.add_error(
-                    'end_date',
-                    f'This request exceeds your {leave_type.name} balance for '
-                    f'{month_name} {month.year}. You have {available:.1f} day(s) available.',
-                )
         return cleaned
+
+
+class LeaveSummaryFilterForm(forms.Form):
+    month = forms.DateField(
+        required=False,
+        input_formats=['%Y-%m'],
+        label='Month',
+        widget=forms.DateInput(
+            format='%Y-%m',
+            attrs={'class': 'form-control', 'type': 'month'},
+        ),
+    )

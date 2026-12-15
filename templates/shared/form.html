@@ -9,6 +9,134 @@
     {% if field.is_hidden %}{{ field }}
     {% else %}<div class="mb-3 {% if field.field.widget.input_type == 'checkbox' %}form-check{% endif %}">{% if field.field.widget.input_type == 'checkbox' %}{{ field }}<label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{% else %}<label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{% if show_password_tools and field.name == 'password' %}<div class="d-flex align-items-center gap-2">{{ field }}<button class="btn btn-light" id="generate-password" type="button">Generate Password</button><button class="btn btn-light" id="copy-password" type="button">Copy</button></div><p id="password-tool-status" class="form-text" role="status" aria-live="polite"></p>{% else %}{{ field }}{% endif %}{% endif %}{% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}{% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}</div>{% endif %}
   {% endfor %}
+  {% if payroll_preview_url %}
+    <section class="data-panel p-3 mb-3" id="payroll-preview" aria-live="polite">
+      <h2 class="h5">Salary preview</h2>
+      <p class="text-muted" id="payroll-preview-status">Select an employee and salary month to calculate approved leave and LOP.</p>
+      <div class="table-responsive">
+        <table class="table data-table mb-0">
+          <tbody>
+            <tr><th>Basic Salary</th><td id="preview-basic">—</td></tr>
+            <tr><th>CL Taken</th><td id="preview-cl">—</td></tr>
+            <tr><th>SL Taken</th><td id="preview-sl">—</td></tr>
+            <tr><th>Total CL + SL</th><td id="preview-cl-sl">—</td></tr>
+            <tr><th>WFH Taken (not included in LOP)</th><td id="preview-wfh">—</td></tr>
+            <tr><th>Allowed Leave Days</th><td id="preview-allowed">—</td></tr>
+            <tr><th>LOP Days</th><td id="preview-lop-days">—</td></tr>
+            <tr><th>LOP Deduction</th><td id="preview-lop-deduction">—</td></tr>
+            <tr><th>Other Deductions</th><td id="preview-other-deductions">—</td></tr>
+            <tr><th>Net Salary</th><td id="preview-net">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <script>
+      (function () {
+        const employeeInput = document.getElementById('id_employee');
+        const monthInput = document.getElementById('id_period_date');
+        const basicInput = document.getElementById('id_basic');
+        const otherDeductionsInput = document.getElementById('id_other_deductions');
+        const status = document.getElementById('payroll-preview-status');
+        const previewValues = [
+          'preview-basic',
+          'preview-cl',
+          'preview-sl',
+          'preview-cl-sl',
+          'preview-wfh',
+          'preview-allowed',
+          'preview-lop-days',
+          'preview-lop-deduction',
+          'preview-other-deductions',
+          'preview-net'
+        ];
+        let latestRequest = 0;
+        let leaveSummary = null;
+        let previousEmployee = employeeInput.value;
+
+        function money(value) {
+          return '₹' + Number(value || 0).toLocaleString('en-IN', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+          });
+        }
+
+        function display(id, value) {
+          document.getElementById(id).textContent = value;
+        }
+
+        function clearPreview() {
+          previewValues.forEach(function (id) { display(id, '—'); });
+        }
+
+        function updateAmounts() {
+          if (!leaveSummary) return;
+          const basic = basicInput ? Number(basicInput.value || leaveSummary.basic || 0) : Number(leaveSummary.basic || 0);
+          const otherDeductions = otherDeductionsInput
+            ? Number(otherDeductionsInput.value || leaveSummary.other_deductions || 0)
+            : Number(leaveSummary.other_deductions || 0);
+          const lopDeduction = Math.round((basic * Number(leaveSummary.lop_days) / 30 + Number.EPSILON) * 100) / 100;
+          display('preview-basic', money(basic));
+          display('preview-lop-deduction', money(lopDeduction));
+          display('preview-other-deductions', money(otherDeductions));
+          display('preview-net', money(basic - otherDeductions - lopDeduction));
+        }
+
+        async function loadPreview(employeeChanged) {
+          const requestNumber = ++latestRequest;
+          if (!employeeInput.value || !monthInput.value) {
+            leaveSummary = null;
+            clearPreview();
+            status.textContent = 'Select an employee and salary month to calculate approved leave and LOP.';
+            return;
+          }
+          clearPreview();
+          status.textContent = 'Calculating approved leave and LOP…';
+          const params = new URLSearchParams({
+            employee: employeeInput.value,
+            period_date: monthInput.value
+          });
+          try {
+            const response = await fetch('{{ payroll_preview_url|escapejs }}?' + params.toString(), {
+              headers: {'Accept': 'application/json'}
+            });
+            const result = await response.json();
+            if (requestNumber !== latestRequest) return;
+            if (!response.ok) throw new Error(result.error || 'Unable to calculate the salary preview.');
+            leaveSummary = result;
+            if (employeeChanged) {
+              if (basicInput) basicInput.value = result.basic || '';
+              if (otherDeductionsInput) otherDeductionsInput.value = result.other_deductions || '0.00';
+            }
+            display('preview-cl', Number(result.cl_days).toFixed(1));
+            display('preview-sl', Number(result.sl_days).toFixed(1));
+            display('preview-cl-sl', Number(result.cl_sl_days).toFixed(1));
+            display('preview-wfh', Number(result.wfh_days).toFixed(1));
+            display('preview-allowed', Number(result.allowed_days).toFixed(1));
+            display('preview-lop-days', Number(result.lop_days).toFixed(1));
+            status.textContent = 'Based on approved leave for the selected month.';
+            updateAmounts();
+          } catch (error) {
+            if (requestNumber !== latestRequest) return;
+            leaveSummary = null;
+            clearPreview();
+            status.textContent = error.message;
+          }
+        }
+
+        employeeInput.addEventListener('change', function () {
+          const changed = employeeInput.value !== previousEmployee;
+          previousEmployee = employeeInput.value;
+          loadPreview(changed);
+        });
+        monthInput.addEventListener('change', function () {
+          loadPreview(false);
+        });
+        if (basicInput) basicInput.addEventListener('input', updateAmounts);
+        if (otherDeductionsInput) otherDeductionsInput.addEventListener('input', updateAmounts);
+        loadPreview(false);
+      })();
+    </script>
+  {% endif %}
   {% if show_password_tools %}
     <input id="password-generated" type="hidden" name="password_generated" value="">
     <script>

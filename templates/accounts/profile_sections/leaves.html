@@ -3,6 +3,44 @@
     <div><p class="eyebrow">TIME OFF</p><h2>Leave Requests</h2><p class="subheading">Review employee leave requests.</p></div>
     <div class="heading-actions"><a class="btn btn-light" href="{% url 'profile' %}">Back to Profile overview</a><a class="btn btn-light" href="{% url 'leave_calendar' %}">View calendar</a></div>
   </div>
+  <div class="table-tools">
+    <h3 class="h6 mb-3">Monthly leave summary</h3>
+    <form method="get" action="{% url 'profile' %}" class="w-100">
+      <input type="hidden" name="section" value="leaves">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-6 col-xl-4">
+          <label class="form-label" for="{{ leave_summary_form.month.id_for_label }}">Month</label>
+          {{ leave_summary_form.month }}
+          {{ leave_summary_form.month.errors }}
+        </div>
+        <div class="col-12 d-flex justify-content-end">
+          <button class="btn btn-primary" type="submit">Apply</button>
+        </div>
+      </div>
+    </form>
+  </div>
+  <div class="table-responsive">
+    <table class="table data-table">
+      <thead><tr><th>EMPLOYEE</th><th>EMPLOYEE ID</th><th>CL TAKEN</th><th>SL TAKEN</th><th>TOTAL CL + SL</th><th>WFH TAKEN</th><th>ALLOWED CL + SL DAYS</th><th>REMAINING ALLOWANCE</th><th>LOP DAYS</th></tr></thead>
+      <tbody>
+        {% for item in leave_summaries %}
+        <tr>
+          <td><strong>{{ item.employee.user.get_full_name|default:item.employee.user.username }}</strong></td>
+          <td>{{ item.employee.employee_id }}</td>
+          <td>{{ item.cl_days|floatformat:1 }}</td>
+          <td>{{ item.sl_days|floatformat:1 }}</td>
+          <td>{{ item.cl_sl_days|floatformat:1 }}</td>
+          <td>{{ item.wfh_days|floatformat:1 }}</td>
+          <td>{{ item.allowed_days|floatformat:1 }}</td>
+          <td>{{ item.remaining_days|floatformat:1 }}</td>
+          <td>{{ item.lop_days|floatformat:1 }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9" class="empty-state">No employees are available.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
   <div class="table-responsive">
     <table class="table data-table">
       <thead><tr><th>EMPLOYEE</th><th>LEAVE TYPE</th><th>DATES</th><th>REASON</th><th>STATUS</th><th></th></tr></thead>

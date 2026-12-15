@@ -6,6 +6,7 @@ from django.urls import reverse
 from accounts.models import User
 from departments.models import Department, Designation
 from employees.models import Employee
+from leaves.models import LeaveRequest, LeaveType
 from .forms import PayrollForm, SalaryStructureForm
 from .models import Payroll, SalaryStructure
 
@@ -74,6 +75,20 @@ class SalaryDetailsVisibilityTests(TestCase):
         self.assertNotIn('month', payroll_form.fields)
         self.assertEqual(payroll_form.fields['basic'].widget.input_type, 'text')
         self.assertEqual(payroll_form.fields['other_deductions'].widget.input_type, 'text')
+
+    def test_salary_month_input_is_accepted_as_the_first_day_of_month(self):
+        form = PayrollForm(
+            data={
+                'employee': self.employee.pk,
+                'basic': '500.00',
+                'other_deductions': '0.00',
+                'period_date': '2025-02',
+            },
+            include_salary_fields=True,
+        )
+
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['period_date'], date(2025, 2, 1))
 
     def test_saved_salary_details_are_displayed_on_payroll_page(self):
         self.client.force_login(self.hr_user)
@@ -147,6 +162,229 @@ class SalaryDetailsVisibilityTests(TestCase):
         self.assertNotContains(response, 'Basic salary')
         self.assertNotContains(response, 'Other deductions')
         self.assertNotContains(response, 'Second Employee')
+
+    def test_salary_generation_calculates_only_approved_cl_sl_lop(self):
+        casual_leave = LeaveType.objects.get(code='CL')
+        sick_leave = LeaveType.objects.get(code='SL')
+        wfh = LeaveType.objects.get(code='WFH')
+        for leave_type, start, end, status in (
+            (casual_leave, date(2025, 2, 3), date(2025, 2, 4), LeaveRequest.Status.APPROVED),
+            (sick_leave, date(2025, 2, 5), date(2025, 2, 5), LeaveRequest.Status.APPROVED),
+            (wfh, date(2025, 2, 6), date(2025, 2, 8), LeaveRequest.Status.APPROVED),
+            (casual_leave, date(2025, 2, 9), date(2025, 2, 9), LeaveRequest.Status.PENDING),
+            (sick_leave, date(2025, 2, 10), date(2025, 2, 10), LeaveRequest.Status.REJECTED),
+        ):
+            LeaveRequest.objects.create(
+                employee=self.employee,
+                leave_type=leave_type,
+                start_date=start,
+                end_date=end,
+                reason='Payroll LOP test',
+                status=status,
+            )
+        self.client.force_login(self.admin_user)
+
+        response = self.client.post(reverse('payroll_create'), {
+            'employee': self.employee.pk,
+            'basic': '6000.00',
+            'other_deductions': '100.00',
+            'period_date': '2025-02-01',
+        })
+
+        self.assertRedirects(response, reverse('payroll_list'))
+        payroll = Payroll.objects.get(employee=self.employee, year=2025, month=2)
+        self.assertEqual(payroll.cl_sl_days, 3)
+        self.assertEqual(payroll.lop_days, 1)
+        self.assertEqual(payroll.lop_deduction, 200)
+        self.assertEqual(payroll.other_deductions, 100)
+        self.assertEqual(payroll.deductions, 300)
+        self.assertEqual(payroll.net, 5700)
+
+        response = self.client.get(reverse('payroll_list'))
+        self.assertContains(response, 'CL + SL USED')
+        self.assertContains(response, 'LOP DAYS')
+        self.assertContains(response, 'LOP DEDUCTION')
+        self.assertContains(response, '100.00')
+        self.assertContains(response, '200.00')
+        self.assertContains(response, '5,700.00')
+
+        response = self.client.get(reverse('payslip_download', args=[payroll.pk]))
+        payslip = response.content.decode()
+        self.assertIn('CL + SL Used,3.0', payslip)
+        self.assertIn('LOP Deduction,200.00', payslip)
+        self.assertIn('Other Deductions,100.00', payslip)
+        self.assertIn('Final Net Salary,5700.00', payslip)
+
+    def test_half_day_lop_is_rounded_from_monthly_basic_over_thirty(self):
+        SalaryStructure.objects.create(
+            employee=self.employee,
+            basic=6000,
+            other_deductions=0,
+        )
+        casual_leave = LeaveType.objects.get(code='CL')
+        sick_leave = LeaveType.objects.get(code='SL')
+        for leave_type, start, end, duration in (
+            (casual_leave, date(2025, 2, 3), date(2025, 2, 4), LeaveRequest.Duration.FULL_DAY),
+            (sick_leave, date(2025, 2, 5), date(2025, 2, 5), LeaveRequest.Duration.HALF_DAY),
+        ):
+            LeaveRequest.objects.create(
+                employee=self.employee,
+                leave_type=leave_type,
+                start_date=start,
+                end_date=end,
+                duration=duration,
+                reason='Half-day LOP test',
+                status=LeaveRequest.Status.APPROVED,
+            )
+
+        payroll = Payroll.objects.create(
+            employee=self.employee,
+            year=2025,
+            month=2,
+        )
+
+        self.assertEqual(payroll.lop_days, 0.5)
+        self.assertEqual(payroll.lop_deduction, 100)
+        self.assertEqual(payroll.net, 5900)
+
+    def test_generated_salary_snapshot_is_not_recalculated_on_later_updates(self):
+        structure = SalaryStructure.objects.create(
+            employee=self.employee,
+            basic=6000,
+            other_deductions=100,
+        )
+        casual_leave = LeaveType.objects.get(code='CL')
+        sick_leave = LeaveType.objects.get(code='SL')
+        for leave_type, start, end in (
+            (casual_leave, date(2025, 2, 3), date(2025, 2, 4)),
+            (sick_leave, date(2025, 2, 5), date(2025, 2, 5)),
+        ):
+            LeaveRequest.objects.create(
+                employee=self.employee,
+                leave_type=leave_type,
+                start_date=start,
+                end_date=end,
+                reason='Snapshot test',
+                status=LeaveRequest.Status.APPROVED,
+            )
+        payroll = Payroll.objects.create(
+            employee=self.employee,
+            year=2025,
+            month=2,
+        )
+
+        LeaveRequest.objects.filter(employee=self.employee).update(
+            status=LeaveRequest.Status.CANCELLED,
+        )
+        structure.basic = 9000
+        structure.save(update_fields=['basic'])
+        payroll.status = Payroll.Status.PAID
+        payroll.save(update_fields=['status'])
+        payroll.refresh_from_db()
+
+        self.assertEqual(payroll.basic, 6000)
+        self.assertEqual(payroll.lop_days, 1)
+        self.assertEqual(payroll.lop_deduction, 200)
+        self.assertEqual(payroll.deductions, 300)
+        self.assertEqual(payroll.net, 5700)
+
+    def test_preview_recalculates_for_employee_and_month_and_excludes_unapproved_leave(self):
+        SalaryStructure.objects.create(
+            employee=self.employee,
+            basic=6000,
+            other_deductions=100,
+        )
+        casual_leave = LeaveType.objects.get(code='CL')
+        sick_leave = LeaveType.objects.get(code='SL')
+        wfh = LeaveType.objects.get(code='WFH')
+        for leave_type, start, end, status, duration in (
+            (casual_leave, date(2025, 2, 3), date(2025, 2, 4), LeaveRequest.Status.APPROVED, None),
+            (sick_leave, date(2025, 2, 5), date(2025, 2, 5), LeaveRequest.Status.APPROVED, None),
+            (wfh, date(2025, 2, 6), date(2025, 2, 10), LeaveRequest.Status.APPROVED, None),
+            (casual_leave, date(2025, 2, 11), date(2025, 2, 14), LeaveRequest.Status.PENDING, None),
+            (sick_leave, date(2025, 2, 15), date(2025, 2, 18), LeaveRequest.Status.REJECTED, None),
+            (sick_leave, date(2025, 3, 5), date(2025, 3, 5), LeaveRequest.Status.APPROVED, LeaveRequest.Duration.HALF_DAY),
+            (casual_leave, date(2025, 4, 1), date(2025, 4, 2), LeaveRequest.Status.APPROVED, None),
+            (sick_leave, date(2025, 4, 3), date(2025, 4, 4), LeaveRequest.Status.APPROVED, None),
+            (casual_leave, date(2025, 5, 1), date(2025, 5, 1), LeaveRequest.Status.APPROVED, None),
+            (sick_leave, date(2025, 5, 2), date(2025, 5, 2), LeaveRequest.Status.APPROVED, None),
+            (wfh, date(2025, 6, 1), date(2025, 6, 5), LeaveRequest.Status.APPROVED, None),
+        ):
+            LeaveRequest.objects.create(
+                employee=self.employee,
+                leave_type=leave_type,
+                start_date=start,
+                end_date=end,
+                duration=duration,
+                reason='Payroll preview test',
+                status=status,
+            )
+        second_user = User.objects.create_user(username='preview_other_employee')
+        other_employee = Employee.objects.create(
+            user=second_user,
+            department=self.employee.department,
+            designation=self.employee.designation,
+            joined_on=date(2024, 2, 1),
+        )
+        SalaryStructure.objects.create(employee=other_employee, basic=3000)
+        LeaveRequest.objects.create(
+            employee=other_employee,
+            leave_type=casual_leave,
+            start_date=date(2025, 2, 3),
+            end_date=date(2025, 2, 5),
+            reason='Employee-specific preview test',
+            status=LeaveRequest.Status.APPROVED,
+        )
+
+        self.client.force_login(self.admin_user)
+        response = self.client.get(reverse('payroll_create'))
+        self.assertContains(response, 'Salary preview')
+        self.assertContains(response, 'type="month"')
+
+        february = self.client.get(reverse('payroll_preview'), {
+            'employee': self.employee.pk,
+            'period_date': '2025-02',
+        }).json()
+        march = self.client.get(reverse('payroll_preview'), {
+            'employee': self.employee.pk,
+            'period_date': '2025-03',
+        }).json()
+        april = self.client.get(reverse('payroll_preview'), {
+            'employee': self.employee.pk,
+            'period_date': '2025-04',
+        }).json()
+        may = self.client.get(reverse('payroll_preview'), {
+            'employee': self.employee.pk,
+            'period_date': '2025-05',
+        }).json()
+        june = self.client.get(reverse('payroll_preview'), {
+            'employee': self.employee.pk,
+            'period_date': '2025-06',
+        }).json()
+        other_employee_data = self.client.get(reverse('payroll_preview'), {
+            'employee': other_employee.pk,
+            'period_date': '2025-02',
+        }).json()
+
+        self.assertEqual(february['cl_sl_days'], '3.0')
+        self.assertEqual(february['wfh_days'], '5.0')
+        self.assertEqual(february['lop_days'], '1.0')
+        self.assertEqual(february['lop_deduction'], '200.00')
+        self.assertEqual(march['cl_sl_days'], '0.5')
+        self.assertEqual(march['lop_days'], '0.0')
+        self.assertEqual(april['cl_sl_days'], '4.0')
+        self.assertEqual(april['lop_days'], '2.0')
+        self.assertEqual(april['lop_deduction'], '400.00')
+        self.assertEqual(may['cl_sl_days'], '2.0')
+        self.assertEqual(may['lop_days'], '0.0')
+        self.assertEqual(may['lop_deduction'], '0.00')
+        self.assertEqual(june['wfh_days'], '5.0')
+        self.assertEqual(june['cl_sl_days'], '0.0')
+        self.assertEqual(june['lop_days'], '0.0')
+        self.assertEqual(june['lop_deduction'], '0.00')
+        self.assertEqual(other_employee_data['cl_sl_days'], '3.0')
+        self.assertEqual(other_employee_data['lop_days'], '1.0')
+        self.assertEqual(other_employee_data['lop_deduction'], '100.00')
 
     def test_admin_salary_table_shows_latest_paid_date_and_uncredited_rows(self):
         SalaryStructure.objects.create(employee=self.employee, basic=6000, other_deductions=100)

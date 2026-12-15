@@ -8,13 +8,13 @@ from .models import LeaveRequest
 
 
 ACCRUAL_START_DATE = date(2026, 12, 1)
+CL_SL_CODES = frozenset({'CL', 'SL'})
 MONTHLY_ENTITLEMENTS = {
-    'CL': Decimal('0.5'),
-    'SL': Decimal('0.5'),
     'WFH': Decimal('1.0'),
 }
-MONTHLY_ACCRUAL_CODES = frozenset(MONTHLY_ENTITLEMENTS)
+MONTHLY_ACCRUAL_CODES = CL_SL_CODES | frozenset(MONTHLY_ENTITLEMENTS)
 ACTIVE_STATUSES = (LeaveRequest.Status.PENDING, LeaveRequest.Status.APPROVED)
+MONTHLY_CL_SL_ALLOWANCE = Decimal('2.0')
 
 
 def _accrual_start(employee):
@@ -44,13 +44,15 @@ def _months_between(start, end):
 
 
 def _add_request_usage(usage, request_start, request_end, duration, first_day, last_day):
+    if duration == LeaveRequest.Duration.HALF_DAY:
+        if not first_day <= request_start <= last_day:
+            return
+        key = (request_start.year, request_start.month)
+        usage[key] = usage.get(key, Decimal('0')) + Decimal('0.5')
+        return
     start = max(request_start, first_day)
     end = min(request_end, last_day)
     if start > end:
-        return
-    if duration == LeaveRequest.Duration.HALF_DAY:
-        key = (start.year, start.month)
-        usage[key] = usage.get(key, Decimal('0')) + Decimal('0.5')
         return
     current = start
     while current <= end:
@@ -82,8 +84,58 @@ def _used_by_month(employee, leave_type, first_day, last_day, exclude_request_id
     return usage
 
 
+def approved_monthly_leave_totals(employee_ids, year, month):
+    employee_ids = list(employee_ids)
+    totals = {
+        employee_id: {
+            'CL': Decimal('0'),
+            'SL': Decimal('0'),
+            'WFH': Decimal('0'),
+        }
+        for employee_id in employee_ids
+    }
+    if not employee_ids:
+        return totals
+
+    first_day = date(year, month, 1)
+    last_day = _month_end(first_day)
+    requests = LeaveRequest.objects.filter(
+        employee_id__in=employee_ids,
+        leave_type__code__in=MONTHLY_ACCRUAL_CODES,
+        status=LeaveRequest.Status.APPROVED,
+        start_date__lte=last_day,
+        end_date__gte=first_day,
+    ).select_related('leave_type')
+    for leave in requests:
+        usage = {}
+        _add_request_usage(
+            usage,
+            leave.start_date,
+            leave.end_date,
+            leave.duration,
+            first_day,
+            last_day,
+        )
+        totals[leave.employee_id][leave.leave_type.code] += usage.get(
+            (year, month),
+            Decimal('0'),
+        )
+    return totals
+
+
 def leave_summary(employee, leave_type, today=None):
     today = today or timezone.localdate()
+    if leave_type.code in CL_SL_CODES:
+        totals = approved_monthly_leave_totals(
+            [employee.pk],
+            today.year,
+            today.month,
+        )[employee.pk]
+        used = totals['CL'] + totals['SL']
+        return {
+            'total': MONTHLY_CL_SL_ALLOWANCE,
+            'left': max(Decimal('0'), MONTHLY_CL_SL_ALLOWANCE - used),
+        }
     if leave_type.code not in MONTHLY_ACCRUAL_CODES:
         requests = LeaveRequest.objects.filter(
             employee=employee,
@@ -109,6 +161,8 @@ def leave_summary(employee, leave_type, today=None):
 
 
 def leave_request_fits(employee, leave_type, start_date, end_date, duration, exclude_request_id=None):
+    if leave_type.code in CL_SL_CODES:
+        return True, None, None
     if leave_type.code not in MONTHLY_ACCRUAL_CODES:
         return True, None, None
 

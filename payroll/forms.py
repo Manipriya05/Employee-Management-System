@@ -99,6 +99,13 @@ class PayrollForm(forms.ModelForm):
         self.include_salary_fields = include_salary_fields
         super().__init__(*args, **kwargs)
         self.fields['period_date'].required = True
+        self.fields['period_date'].input_formats = ['%Y-%m', '%Y-%m-%d']
+        self.fields['period_date'].widget = forms.DateInput(
+            format='%Y-%m',
+            attrs={'class': 'form-control', 'type': 'month'},
+        )
+        self.fields['period_date'].label = 'Salary month'
+        self.fields['period_date'].help_text = 'Select the month for this salary record.'
         if self.include_salary_fields:
             self.fields['basic'].required = True
         else:

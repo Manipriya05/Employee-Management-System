@@ -12,10 +12,10 @@ from accounts.models import User
 from accounts.permissions import role_required
 from dashboard.utils import log_activity
 from employees.models import Employee
-from .forms import LeaveRequestForm
+from .forms import LeaveRequestForm, LeaveSummaryFilterForm
 from .models import LeaveBalance, LeaveRequest
-from .services import balances_for_year
-from .utils import MONTHLY_ACCRUAL_CODES, leave_request_fits
+from .services import balances_for_year, monthly_leave_summaries
+from .utils import MONTHLY_ACCRUAL_CODES
 
 
 @login_required
@@ -27,12 +27,30 @@ def build_leave_list_context(request):
 	requests = LeaveRequest.objects.select_related('employee__user', 'leave_type', 'reviewer')
 	requests = requests.filter(leave_type__code__in=MONTHLY_ACCRUAL_CODES)
 	balances = []
+	leave_summary_form = None
+	leave_summaries = []
 	if not request.user.is_admin_or_hr:
 		employee = request.user.employee_profile
 		requests = requests.filter(employee=employee)
 		today = timezone.localdate()
 		balances = balances_for_year(employee, today.year, today=today)
-	return {'leave_requests': requests, 'balances': balances}
+	else:
+		today = timezone.localdate()
+		leave_summary_form = LeaveSummaryFilterForm(request.GET)
+		selected_month = date(today.year, today.month, 1)
+		if leave_summary_form.is_valid():
+			selected_month = leave_summary_form.cleaned_data.get('month') or selected_month
+		leave_summaries = monthly_leave_summaries(
+			selected_month.year,
+			selected_month.month,
+		)
+	return {
+		'leave_requests': requests,
+		'balances': balances,
+		'leave_summary_form': leave_summary_form,
+		'leave_summary_month': selected_month if request.user.is_admin_or_hr else None,
+		'leave_summaries': leave_summaries,
+	}
 
 
 @login_required
@@ -108,25 +126,7 @@ def leave_review(request, pk, decision):
 			messages.error(request, 'This request has already been reviewed.')
 			return redirect('leave_list')
 		if decision == 'approve':
-			if leave.leave_type.code in MONTHLY_ACCRUAL_CODES:
-				employee = Employee.objects.select_for_update().get(pk=leave.employee_id)
-				fits, available, month = leave_request_fits(
-					employee,
-					leave.leave_type,
-					leave.start_date,
-					leave.end_date,
-					leave.duration or LeaveRequest.Duration.FULL_DAY,
-					exclude_request_id=leave.pk,
-				)
-				if not fits:
-					messages.error(
-						request,
-						f'The employee does not have enough {leave.leave_type.name} '
-						f'balance for {month.strftime("%B %Y")}. '
-						f'Only {available:.1f} day(s) are available.',
-					)
-					return redirect('leave_list')
-			else:
+			if leave.leave_type.code not in MONTHLY_ACCRUAL_CODES:
 				balance, _ = LeaveBalance.objects.select_for_update().get_or_create(
 					employee=leave.employee,
 					leave_type=leave.leave_type,

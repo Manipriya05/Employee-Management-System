@@ -91,21 +91,24 @@
   </div>
   <div class="table-responsive">
     <table class="table data-table">
-      <thead><tr><th>EMPLOYEE</th>{% if not user.is_admin_or_hr %}<th>CREDITED ON</th>{% endif %}<th>MONTH</th><th>GROSS PAY</th><th>DEDUCTIONS</th><th>NET PAY</th><th>STATUS</th><th></th></tr></thead>
+      <thead><tr><th>EMPLOYEE</th>{% if not user.is_admin_or_hr %}<th>CREDITED ON</th>{% endif %}<th>MONTH</th><th>BASIC SALARY</th><th>CL + SL USED</th><th>LOP DAYS</th><th>LOP DEDUCTION</th><th>OTHER DEDUCTIONS</th><th>FINAL NET SALARY</th><th>STATUS</th><th></th></tr></thead>
       <tbody>
         {% for item in payroll_records %}
         <tr>
           <td><strong>{{ item.employee.user.get_full_name }}</strong><small>{{ item.employee.employee_id }}</small></td>
           {% if not user.is_admin_or_hr %}<td>{% if item.status == 'PAID' and item.paid_at %}{{ item.paid_at|date:'d M Y' }}{% else %}—{% endif %}</td>{% endif %}
           <td>{% if item.period_date %}<strong>{{ item.period_date|date:'l' }}</strong><small>{{ item.period_date|date:'d M Y' }}</small>{% else %}<strong>{{ item.month|stringformat:'02d' }} / {{ item.year }}</strong>{% endif %}</td>
-          <td>₹{{ item.gross|floatformat:2|intcomma }}</td>
-          <td>₹{{ item.deductions|floatformat:2|intcomma }}</td>
+          <td>₹{{ item.basic|floatformat:2|intcomma }}</td>
+          <td>{{ item.cl_sl_days|floatformat:1 }}</td>
+          <td>{{ item.lop_days|floatformat:1 }}</td>
+          <td>₹{{ item.lop_deduction|floatformat:2|intcomma }}</td>
+          <td>₹{{ item.other_deductions|floatformat:2|intcomma }}</td>
           <td><strong>₹{{ item.net|floatformat:2|intcomma }}</strong></td>
           <td><span class="status-pill status-{{ item.status|lower }}">{{ item.get_status_display }}</span></td>
           <td class="text-end">{% if user.is_admin_or_hr and item.status == 'DRAFT' %}<form method="post" action="{% url 'payroll_mark_paid' item.pk %}" class="inline-form">{% csrf_token %}<button class="btn btn-sm btn-outline-success">Mark paid</button></form>{% endif %}<a class="table-action" href="{% url 'payslip_download' item.pk %}" title="Download payslip" aria-label="Download payslip">↓</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="{% if user.is_admin_or_hr %}7{% else %}8{% endif %}" class="empty-state">No records found.{% if user.is_admin_or_hr %}<br><a class="btn btn-sm btn-light" href="{% url 'payroll_create' %}">Generate monthly salary</a>{% endif %}</td></tr>
+        <tr><td colspan="{% if user.is_admin_or_hr %}10{% else %}11{% endif %}" class="empty-state">No records found.{% if user.is_admin_or_hr %}<br><a class="btn btn-sm btn-light" href="{% url 'payroll_create' %}">Generate monthly salary</a>{% endif %}</td></tr>
         {% endfor %}
       </tbody>
     </table>

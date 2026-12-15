@@ -9,7 +9,7 @@
 {% if balances %}
 <div class="balance-grid">
   {% for balance in balances %}
-  <section class="balance-item"><span>{{ balance.leave_type.name }}</span><strong>{{ balance.remaining_days|floatformat:1 }}</strong><small>of {{ balance.total_days|floatformat:1 }} days left</small></section>
+  <section class="balance-item"><span>{{ balance.name }}</span><strong>{{ balance.remaining_days|floatformat:1 }}</strong><small>of {{ balance.total_days|floatformat:1 }} days left</small></section>
   {% endfor %}
 </div>
 {% endif %}

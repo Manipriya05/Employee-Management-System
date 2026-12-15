@@ -9,7 +9,7 @@ from employees.models import Employee
 from payroll.models import Payroll, SalaryStructure
 from .forms import LeaveRequestForm
 from .models import LeaveBalance, LeaveRequest, LeaveType
-from .services import balances_for_year
+from .services import balances_for_year, monthly_leave_summaries
 from .utils import leave_request_fits, leave_summary
 
 
@@ -27,6 +27,17 @@ class LeaveRequestFormTests(TestCase):
             {'CL', 'SL', 'WFH'},
         )
         self.assertNotIn(earned_leave, available_types)
+
+    def test_leave_type_choices_show_standard_durations(self):
+        form = LeaveRequestForm()
+        leave_types = {
+            leave_type.code: leave_type
+            for leave_type in form.fields['leave_type'].queryset
+        }
+
+        self.assertIn('standard 0.5 day', form.fields['leave_type'].label_from_instance(leave_types['CL']))
+        self.assertIn('standard 0.5 day', form.fields['leave_type'].label_from_instance(leave_types['SL']))
+        self.assertIn('standard 1 day', form.fields['leave_type'].label_from_instance(leave_types['WFH']))
 
 
 class MonthlyLeaveBalanceTests(TestCase):
@@ -62,17 +73,63 @@ class MonthlyLeaveBalanceTests(TestCase):
             status=status,
         )
 
-    def test_accrual_starts_in_december_and_carries_into_january(self):
-        december = leave_summary(self.employee, self.casual_leave, today=date(2026, 12, 31))
-        self.assertEqual(december, {'total': 0.5, 'left': 0.5})
-
+    def test_combined_allowance_resets_each_month_and_counts_approved_only(self):
         self.create_request(
             self.casual_leave,
-            LeaveRequest.Status.PENDING,
-            date(2026, 12, 15),
+            LeaveRequest.Status.APPROVED,
+            date(2027, 1, 5),
+            end=date(2027, 1, 6),
         )
-        january = leave_summary(self.employee, self.casual_leave, today=date(2027, 1, 31))
-        self.assertEqual(january, {'total': 1.0, 'left': 0.0})
+        self.create_request(
+            self.sick_leave,
+            LeaveRequest.Status.PENDING,
+            date(2027, 1, 7),
+        )
+        self.create_request(
+            self.wfh,
+            LeaveRequest.Status.APPROVED,
+            date(2027, 1, 8),
+            end=date(2027, 1, 9),
+        )
+        self.create_request(
+            self.sick_leave,
+            LeaveRequest.Status.APPROVED,
+            date(2027, 2, 1),
+            duration=LeaveRequest.Duration.HALF_DAY,
+        )
+
+        january = monthly_leave_summaries(2027, 1)[0]
+        february = monthly_leave_summaries(2027, 2)[0]
+
+        self.assertEqual(january['cl_days'], 2)
+        self.assertEqual(january['sl_days'], 0)
+        self.assertEqual(january['cl_sl_days'], 2)
+        self.assertEqual(january['wfh_days'], 2)
+        self.assertEqual(january['remaining_days'], 0)
+        self.assertEqual(january['lop_days'], 0)
+        self.assertEqual(february['cl_sl_days'], 0.5)
+        self.assertEqual(february['remaining_days'], 1.5)
+        self.assertEqual(february['lop_days'], 0)
+
+    def test_monthly_summary_reflects_approved_leave_edits_and_cancellation(self):
+        leave = self.create_request(
+            self.casual_leave,
+            LeaveRequest.Status.APPROVED,
+            date(2027, 1, 5),
+            end=date(2027, 1, 7),
+        )
+
+        self.assertEqual(monthly_leave_summaries(2027, 1)[0]['lop_days'], 1)
+
+        leave.end_date = date(2027, 1, 5)
+        leave.save(update_fields=['end_date'])
+        summary = monthly_leave_summaries(2027, 1)[0]
+        self.assertEqual(summary['cl_days'], 1)
+        self.assertEqual(summary['lop_days'], 0)
+
+        leave.status = LeaveRequest.Status.CANCELLED
+        leave.save(update_fields=['status'])
+        self.assertEqual(monthly_leave_summaries(2027, 1)[0]['cl_days'], 0)
 
     def test_joining_month_controls_accrual_start(self):
         self.employee.joined_on = date(2027, 2, 18)
@@ -80,7 +137,7 @@ class MonthlyLeaveBalanceTests(TestCase):
 
         summary = leave_summary(self.employee, self.sick_leave, today=date(2027, 3, 10))
 
-        self.assertEqual(summary, {'total': 1.0, 'left': 1.0})
+        self.assertEqual(summary, {'total': 2.0, 'left': 2.0})
 
     def test_old_requests_do_not_reduce_new_balance(self):
         self.create_request(
@@ -91,7 +148,7 @@ class MonthlyLeaveBalanceTests(TestCase):
 
         summary = leave_summary(self.employee, self.casual_leave, today=date(2026, 12, 31))
 
-        self.assertEqual(summary, {'total': 0.5, 'left': 0.5})
+        self.assertEqual(summary, {'total': 2.0, 'left': 2.0})
 
     def test_half_day_is_valid_for_one_date_and_counts_as_half(self):
         form = LeaveRequestForm(
@@ -125,7 +182,7 @@ class MonthlyLeaveBalanceTests(TestCase):
         self.assertFalse(form.is_valid())
         self.assertIn('Half-day leave can only be requested for a single date.', form.errors['end_date'])
 
-    def test_pending_requests_cannot_exceed_carry_forward_balance(self):
+    def test_pending_cl_does_not_count_toward_monthly_summary(self):
         self.create_request(
             self.casual_leave,
             LeaveRequest.Status.PENDING,
@@ -143,9 +200,13 @@ class MonthlyLeaveBalanceTests(TestCase):
             employee=self.employee,
         )
 
-        self.assertFalse(form.is_valid())
-        self.assertIn('January 2027', form.errors['end_date'][0])
-        self.assertIn('0.5 day(s) available', form.errors['end_date'][0])
+        self.assertTrue(form.is_valid(), form.errors)
+        summary = leave_summary(
+            self.employee,
+            self.casual_leave,
+            today=date(2026, 12, 31),
+        )
+        self.assertEqual(summary, {'total': 2.0, 'left': 2.0})
 
     def test_earlier_request_respects_later_pending_reservations(self):
         self.create_request(
@@ -175,32 +236,63 @@ class MonthlyLeaveBalanceTests(TestCase):
         )
         self.assertEqual(
             leave_summary(self.employee, self.casual_leave, today=date(2026, 12, 31))['left'],
-            0.0,
+            2.0,
         )
 
         leave.status = LeaveRequest.Status.REJECTED
         leave.save(update_fields=['status'])
         self.assertEqual(
             leave_summary(self.employee, self.casual_leave, today=date(2026, 12, 31))['left'],
-            0.5,
+            2.0,
         )
 
         leave.status = LeaveRequest.Status.CANCELLED
         leave.save(update_fields=['status'])
         self.assertEqual(
             leave_summary(self.employee, self.casual_leave, today=date(2026, 12, 31))['left'],
-            0.5,
+            2.0,
+        )
+        leave.status = LeaveRequest.Status.APPROVED
+        leave.save(update_fields=['status'])
+        self.assertEqual(
+            leave_summary(self.employee, self.casual_leave, today=date(2026, 12, 31))['left'],
+            1.0,
         )
 
-    def test_all_three_monthly_balances_are_displayed_without_writing_fixed_rows(self):
+    def test_combined_monthly_balances_are_displayed_without_writing_fixed_rows(self):
         balances = balances_for_year(self.employee, 2026, today=date(2026, 12, 31))
 
-        self.assertEqual({row['leave_type'].code for row in balances}, {'CL', 'SL', 'WFH'})
+        self.assertEqual({row['name'] for row in balances}, {'CL + SL', 'Work From Home'})
         self.assertEqual(
-            {row['leave_type'].code: row['total_days'] for row in balances},
-            {'CL': 0.5, 'SL': 0.5, 'WFH': 1.0},
+            {row['name']: row['total_days'] for row in balances},
+            {'CL + SL': 2.0, 'Work From Home': 1.0},
         )
         self.assertFalse(LeaveBalance.objects.filter(employee=self.employee).exists())
+
+    def test_admin_can_filter_employee_summary_by_month(self):
+        self.create_request(
+            self.casual_leave,
+            LeaveRequest.Status.APPROVED,
+            date(2027, 1, 5),
+        )
+        admin = User.objects.create_user(
+            username='leave-summary-admin',
+            role=User.Role.ADMIN,
+        )
+        self.client.force_login(admin)
+
+        response = self.client.get(
+            reverse('profile'),
+            {'section': 'leaves', 'month': '2027-01'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['leave_summary_month'], date(2027, 1, 1))
+        summary = response.context['leave_summaries'][0]
+        self.assertEqual(summary['employee'], self.employee)
+        self.assertEqual(summary['cl_days'], 1)
+        self.assertEqual(summary['remaining_days'], 1)
+        self.assertContains(response, 'LOP DAYS')
 
     def test_wfh_appears_as_wfh_in_calendar(self):
         self.create_request(
@@ -216,12 +308,12 @@ class MonthlyLeaveBalanceTests(TestCase):
 
     def test_wfh_does_not_deduct_salary(self):
         SalaryStructure.objects.create(employee=self.employee, basic=5000)
-        payroll = Payroll.objects.create(employee=self.employee, year=2026, month=12)
         self.create_request(
             self.wfh,
             LeaveRequest.Status.APPROVED,
             date(2026, 12, 10),
         )
+        payroll = Payroll.objects.create(employee=self.employee, year=2026, month=12)
 
         payroll.refresh_from_db()
 
@@ -244,7 +336,7 @@ class MonthlyLeaveBalanceTests(TestCase):
         self.assertEqual(leave.status, LeaveRequest.Status.CANCELLED)
         self.assertEqual(
             leave_summary(self.employee, self.casual_leave, today=date(2026, 12, 31))['left'],
-            0.5,
+            2.0,
         )
 
     def test_employee_can_apply_and_hr_can_reject_leave_request(self):
@@ -271,3 +363,39 @@ class MonthlyLeaveBalanceTests(TestCase):
         leave.refresh_from_db()
         self.assertEqual(leave.status, LeaveRequest.Status.REJECTED)
         self.assertEqual(leave.reviewer, hr)
+
+    def test_employee_can_apply_and_admin_can_approve_leave_beyond_allowance(self):
+        self.client.force_login(self.employee.user)
+        requests = (
+            (self.casual_leave, '2026-12-10', '2026-12-12'),
+            (self.wfh, '2026-12-14', '2026-12-18'),
+        )
+        for leave_type, start_date, end_date in requests:
+            response = self.client.post(reverse('leave_apply'), {
+                'leave_type': leave_type.pk,
+                'start_date': start_date,
+                'end_date': end_date,
+                'duration': LeaveRequest.Duration.FULL_DAY,
+                'reason': 'Extended leave request',
+            })
+            self.assertRedirects(response, reverse('leave_list'))
+
+        self.assertEqual(LeaveRequest.objects.filter(employee=self.employee).count(), 2)
+        admin = User.objects.create_user(username='leave.approver', role=User.Role.ADMIN)
+        self.client.force_login(admin)
+        for leave in LeaveRequest.objects.filter(employee=self.employee):
+            response = self.client.post(reverse('leave_review', args=[leave.pk, 'approve']))
+            self.assertRedirects(response, reverse('leave_list'))
+
+        self.assertEqual(
+            list(
+                LeaveRequest.objects.filter(employee=self.employee)
+                .values_list('status', flat=True)
+            ),
+            [LeaveRequest.Status.APPROVED, LeaveRequest.Status.APPROVED],
+        )
+        summary = monthly_leave_summaries(2026, 12)[0]
+        self.assertEqual(summary['cl_sl_days'], 3)
+        self.assertEqual(summary['wfh_days'], 5)
+        self.assertEqual(summary['allowed_days'], 2)
+        self.assertEqual(summary['lop_days'], 1)
