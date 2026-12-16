@@ -9,8 +9,7 @@
   <div class="report-toolbar">
     <div class="report-filter">
       <div>
-        <label class="form-label" for="employeeReportSearch">Employee Name</label>
-        <input class="form-control" id="employeeReportSearch" type="search" value="{{ query }}" placeholder="Search employees by name" autocomplete="off">
+        <input class="form-control report-search-input" id="employeeReportSearch" type="search" value="{{ query }}" placeholder="Search" autocomplete="off">
       </div>
     </div>
     {% if user.is_superuser or user.role == 'ADMIN' %}<a class="btn btn-primary report-download" id="employeeReportDownload" href="{% url 'export_report' 'employees' %}?q={{ query|urlencode }}">Download CSV</a>{% endif %}
@@ -45,6 +44,7 @@
 <script>
   (function () {
     const search = document.getElementById('employeeReportSearch');
+    search.setAttribute('placeholder', 'Search');
     const download = document.getElementById('employeeReportDownload');
     const rows = Array.from(document.querySelectorAll('#employeeReportRows [data-report-row]'));
     const noMatch = document.querySelector('#employeeReportRows [data-report-no-match]');

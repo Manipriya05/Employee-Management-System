@@ -248,6 +248,7 @@
 .report-filter { display:flex;align-items:flex-end;gap:12px;min-width:0; }
 .report-filter > div { min-width:190px; }
 .report-filter .form-label { margin-bottom:6px; }
+.report-search-input { width:340px;max-width:100%; }
 .report-download { flex-shrink:0;white-space:nowrap; }
 
 @media(hover:hover) and (pointer:fine){

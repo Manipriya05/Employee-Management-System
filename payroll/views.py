@@ -65,7 +65,11 @@ def payroll_list(request):
 		if query:
 			records = records.filter(employee_id__in=employees.values('pk'))
 	if not request.user.is_admin_or_hr:
-		records = records.filter(employee__user=request.user)
+		records = records.filter(
+			employee__user=request.user,
+			status=Payroll.Status.PAID,
+			paid_at__isnull=False,
+		)
 		salary_structures = salary_structures.filter(employee__user=request.user)
 		employee = Employee.objects.filter(user=request.user).select_related('user').first()
 		if employee:
@@ -77,7 +81,7 @@ def payroll_list(request):
 			status=Payroll.Status.PAID,
 			paid_at__isnull=False,
 		).order_by('-paid_at').values_list('paid_at', flat=True).first()
-	if filter_form.is_valid():
+	if request.user.is_admin_or_hr and filter_form.is_valid():
 		month = filter_form.cleaned_data['month']
 		employee = filter_form.cleaned_data['employee']
 		status = filter_form.cleaned_data['status']
@@ -198,8 +202,13 @@ def payroll_mark_paid(request, pk):
 @login_required
 def payslip_download(request, pk):
 	payroll = get_object_or_404(Payroll.objects.select_related('employee__user'), pk=pk)
-	if not request.user.is_admin_or_hr and payroll.employee.user_id != request.user.id:
-		raise PermissionDenied
+	if not request.user.is_admin_or_hr:
+		if (
+			payroll.employee.user_id != request.user.id
+			or payroll.status != Payroll.Status.PAID
+			or payroll.paid_at is None
+		):
+			raise PermissionDenied
 	payslip, _ = Payslip.objects.get_or_create(payroll=payroll, defaults={'reference': f'PS-{payroll.year}{payroll.month:02d}-{payroll.pk:06d}'})
 	response = HttpResponse(content_type='text/csv; charset=utf-8')
 	response['Content-Disposition'] = f'attachment; filename="payslip-{payslip.reference}.csv"'

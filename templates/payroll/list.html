@@ -7,7 +7,7 @@
   <div><p class="eyebrow">PAY</p><h1>Pay and payslips</h1><p class="subheading">View salary amounts, payment status and download payslips.</p></div>
   {% if user.is_admin_or_hr %}<div class="heading-actions"><a class="btn btn-light" href="{% url 'salary_structure' %}">{% if is_admin %}Generated salaries{% else %}Salary details{% endif %}</a><a class="btn btn-primary" href="{% url 'payroll_create' %}">＋ Generate monthly salary</a></div>{% endif %}
 </div>
-{% if user.is_admin_or_hr or salary_structures or employee_salary %}
+{% if user.is_admin_or_hr %}
 <section class="data-panel mb-4">
   <div class="d-flex justify-content-between align-items-center p-3">
     <div><h2 class="h5 mb-1">Saved salary details</h2><p class="text-muted mb-0">{% if is_admin %}Monthly salary for all employees, calculated as basic salary less other deductions.{% else %}Current salary settings used when generating monthly salary.{% endif %}</p></div>
@@ -64,6 +64,7 @@
 </section>
 {% endif %}
 <section class="data-panel">
+  {% if user.is_admin_or_hr %}
   <div class="table-tools">
     <form method="get" class="w-100">
       <div class="row g-2 align-items-end">
@@ -97,14 +98,15 @@
       </div>
     </form>
   </div>
+  {% endif %}
   <div class="table-responsive">
     <table class="table data-table">
-      <thead><tr><th>EMPLOYEE</th>{% if not user.is_admin_or_hr %}<th>CREDITED ON</th>{% endif %}<th>MONTH</th><th>BASIC SALARY</th><th>CL + SL USED</th><th>LOP DAYS</th><th>LOP DEDUCTION</th><th>OTHER DEDUCTIONS</th><th>FINAL NET SALARY</th><th>STATUS</th><th></th></tr></thead>
+      <thead><tr><th>EMPLOYEE</th>{% if not user.is_admin_or_hr %}<th>SALARY CREDITED DATE</th>{% endif %}<th>MONTH</th><th>BASIC SALARY</th><th>CL + SL USED</th><th>LOP DAYS</th><th>LOP DEDUCTION</th><th>OTHER DEDUCTIONS</th><th>FINAL NET SALARY</th><th>{% if user.is_admin_or_hr %}STATUS{% else %}PAYMENT STATUS{% endif %}</th><th></th></tr></thead>
       <tbody>
         {% for item in payroll_records %}
         <tr>
           <td><strong>{{ item.employee.user.get_full_name }}</strong><small>{{ item.employee.employee_id }}</small></td>
-          {% if not user.is_admin_or_hr %}<td>{% if item.status == 'PAID' and item.paid_at %}{{ item.paid_at|date:'d M Y' }}{% else %}—{% endif %}</td>{% endif %}
+          {% if not user.is_admin_or_hr %}<td>{{ item.paid_at|date:'d M Y' }}</td>{% endif %}
           <td>{% if item.period_date %}<strong>{{ item.period_date|date:'l' }}</strong><small>{{ item.period_date|date:'d M Y' }}</small>{% else %}<strong>{{ item.month|stringformat:'02d' }} / {{ item.year }}</strong>{% endif %}</td>
           <td>₹{{ item.basic|floatformat:2|intcomma }}</td>
           <td>{{ item.cl_sl_days|floatformat:1 }}</td>
@@ -116,7 +118,7 @@
           <td class="text-end">{% if user.is_admin_or_hr and item.status == 'DRAFT' %}<form method="post" action="{% url 'payroll_mark_paid' item.pk %}" class="inline-form">{% csrf_token %}<button class="btn btn-sm btn-outline-success">Mark paid</button></form>{% endif %}<a class="table-action" href="{% url 'payslip_download' item.pk %}" title="Download payslip" aria-label="Download payslip">↓</a></td>
         </tr>
         {% empty %}
-        <tr><td colspan="{% if user.is_admin_or_hr %}10{% else %}11{% endif %}" class="empty-state">No records found.{% if user.is_admin_or_hr %}<br><a class="btn btn-sm btn-light" href="{% url 'payroll_create' %}">Generate monthly salary</a>{% endif %}</td></tr>
+        <tr><td colspan="{% if user.is_admin_or_hr %}10{% else %}11{% endif %}" class="empty-state">{% if user.is_admin_or_hr %}No records found.<br><a class="btn btn-sm btn-light" href="{% url 'payroll_create' %}">Generate monthly salary</a>{% else %}No paid salary records available yet.{% endif %}</td></tr>
         {% endfor %}
       </tbody>
     </table>

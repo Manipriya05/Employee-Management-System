@@ -8,7 +8,7 @@ from departments.models import Department, Designation
 from employees.models import Employee
 from leaves.models import LeaveRequest, LeaveType
 from .forms import PayrollForm, SalaryStructureForm
-from .models import Payroll, SalaryStructure
+from .models import Payroll, Payslip, SalaryStructure
 
 
 class SalaryDetailsVisibilityTests(TestCase):
@@ -42,6 +42,45 @@ class SalaryDetailsVisibilityTests(TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertIn(reverse('login'), response.url)
+
+    def test_employee_can_download_only_paid_credited_own_payslip(self):
+        pending_payroll = Payroll.objects.create(
+            employee=self.employee,
+            year=2026,
+            month=11,
+        )
+        paid_payroll = Payroll.objects.create(
+            employee=self.employee,
+            year=2026,
+            month=12,
+            status=Payroll.Status.PAID,
+            paid_at=datetime(2026, 12, 16, 12, 30, tzinfo=datetime_timezone.utc),
+        )
+        other_user = User.objects.create_user(username='other_payslip_employee')
+        other_employee = Employee.objects.create(
+            user=other_user,
+            department=self.employee.department,
+            designation=self.employee.designation,
+            joined_on=date(2024, 2, 1),
+        )
+        other_payroll = Payroll.objects.create(
+            employee=other_employee,
+            year=2026,
+            month=12,
+            status=Payroll.Status.PAID,
+            paid_at=datetime(2026, 12, 16, 12, 30, tzinfo=datetime_timezone.utc),
+        )
+        self.client.force_login(self.employee.user)
+
+        pending_response = self.client.get(reverse('payslip_download', args=[pending_payroll.pk]))
+        other_response = self.client.get(reverse('payslip_download', args=[other_payroll.pk]))
+        paid_response = self.client.get(reverse('payslip_download', args=[paid_payroll.pk]))
+
+        self.assertEqual(pending_response.status_code, 403)
+        self.assertEqual(other_response.status_code, 403)
+        self.assertEqual(paid_response.status_code, 200)
+        self.assertIn('Final Net Salary', paid_response.content.decode())
+        self.assertEqual(Payslip.objects.filter(payroll=paid_payroll).count(), 1)
 
     def test_salary_and_payroll_forms_validate_amounts_and_periods(self):
         salary_form = SalaryStructureForm(data={
@@ -507,12 +546,13 @@ class SalaryDetailsVisibilityTests(TestCase):
         self.client.force_login(self.employee.user)
         response = self.client.get(reverse('payroll_list'))
 
-        self.assertContains(response, '5,000.00')
+        self.assertNotContains(response, 'Saved salary details')
+        self.assertNotContains(response, '5,000.00')
         self.assertNotContains(response, other_user.username)
 
     def test_employee_sees_salary_credit_date_after_employee_name(self):
         SalaryStructure.objects.create(employee=self.employee, basic=5000, other_deductions=50)
-        Payroll.objects.create(
+        earlier_paid = Payroll.objects.create(
             employee=self.employee,
             year=2024,
             month=12,
@@ -556,22 +596,35 @@ class SalaryDetailsVisibilityTests(TestCase):
         response = self.client.get(reverse('payroll_list'))
 
         self.assertEqual(response.context['salary_credited_date'], latest_paid.paid_at)
-        self.assertContains(response, '<th>EMPLOYEE</th><th>CREDITED ON</th><th>MONTH</th>')
+        self.assertEqual(
+            list(response.context['payroll_records'].values_list('pk', flat=True)),
+            [latest_paid.pk, earlier_paid.pk],
+        )
+        self.assertContains(response, '<th>EMPLOYEE</th><th>SALARY CREDITED DATE</th><th>MONTH</th>')
         self.assertContains(response, 'SALARY CREDITED DATE')
         self.assertContains(response, '28 Feb 2025')
         self.assertNotContains(response, 'other_employee')
+        self.assertNotContains(response, '31 Mar 2025')
         self.assertLess(
-            response.content.decode().index('<th>EMPLOYEE</th><th>CREDITED ON</th>'),
+            response.content.decode().index('<th>EMPLOYEE</th><th>SALARY CREDITED DATE</th>'),
             response.content.decode().index('<th>MONTH</th>'),
         )
+        self.assertNotContains(response, 'Saved salary details')
+        self.assertNotContains(response, 'Apply')
+        self.assertNotContains(response, 'Clear')
 
-    def test_employee_without_paid_salary_sees_not_credited_yet(self):
+    def test_employee_without_paid_salary_sees_paid_records_empty_state(self):
+        Payroll.objects.create(
+            employee=self.employee,
+            year=2026,
+            month=12,
+            status=Payroll.Status.DRAFT,
+        )
         self.client.force_login(self.employee.user)
         response = self.client.get(reverse('payroll_list'))
 
-        self.assertContains(response, 'SALARY CREDITED DATE')
-        self.assertContains(response, 'Not credited yet')
-        self.assertContains(response, 'Salary details not saved yet')
+        self.assertContains(response, 'No paid salary records available yet.')
+        self.assertNotContains(response, 'Draft')
 
     def test_admin_credit_is_visible_in_employee_payslip_table(self):
         SalaryStructure.objects.create(employee=self.employee, basic=5000, other_deductions=50)
@@ -593,7 +646,7 @@ class SalaryDetailsVisibilityTests(TestCase):
         self.client.force_login(self.employee.user)
         response = self.client.get(reverse('payroll_list'))
 
-        self.assertContains(response, 'CREDITED ON')
+        self.assertContains(response, 'SALARY CREDITED DATE')
         self.assertContains(response, payroll.paid_at.strftime('%d %b %Y'))
         self.assertContains(response, '50.00')
         self.assertContains(response, 'Paid')
@@ -650,12 +703,15 @@ class SalaryDetailsVisibilityTests(TestCase):
         self.assertEqual(filter_form['employee'].value(), str(self.employee.pk))
         self.assertEqual(filter_form['status'].value(), Payroll.Status.DRAFT)
         self.assertNotIn('department', filter_form.fields)
+        self.assertContains(response, 'All employees')
 
     def test_employee_payroll_filters_cannot_expand_record_visibility(self):
         own_record = Payroll.objects.create(
             employee=self.employee,
             year=2025,
             month=2,
+            status=Payroll.Status.PAID,
+            paid_at=datetime(2025, 2, 28, 12, 30, tzinfo=datetime_timezone.utc),
         )
         other_user = User.objects.create_user(
             username='filter_payroll_private',
@@ -668,26 +724,38 @@ class SalaryDetailsVisibilityTests(TestCase):
             department=self.employee.department,
             designation=self.employee.designation,
         )
-        Payroll.objects.create(
+        other_record = Payroll.objects.create(
             employee=other_employee,
             year=2025,
             month=2,
+            status=Payroll.Status.PAID,
+            paid_at=datetime(2025, 2, 28, 12, 30, tzinfo=datetime_timezone.utc),
         )
 
         self.client.force_login(self.employee.user)
         response = self.client.get(
             reverse('payroll_list'),
-            {'employee': other_employee.pk},
+            {
+                'employee': other_employee.pk,
+                'month': '1900-01',
+                'status': Payroll.Status.DRAFT,
+            },
         )
 
         self.assertEqual(
             list(response.context['payroll_records'].values_list('pk', flat=True)),
             [own_record.pk],
         )
+        self.assertNotIn(
+            other_record.pk,
+            list(response.context['payroll_records'].values_list('pk', flat=True)),
+        )
         self.assertNotContains(response, other_user.get_full_name())
         self.assertNotContains(response, 'All employees')
-        self.assertContains(response, 'Month')
-        self.assertContains(response, 'Status')
+        self.assertNotContains(response, 'id_month')
+        self.assertNotContains(response, 'id_status')
+        self.assertNotContains(response, 'Apply')
+        self.assertNotContains(response, 'Clear')
         self.assertQuerySetEqual(
             response.context['payroll_filter_form'].fields['employee'].queryset,
             [self.employee],
