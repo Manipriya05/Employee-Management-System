@@ -125,9 +125,44 @@
 .quick-actions-heading { margin-bottom:14px; }
 .quick-actions-heading .eyebrow { margin-bottom:4px; }
 .quick-actions-heading h2 { margin:0;color:var(--text-dark);font:800 16px Manrope,sans-serif; }
-.quick-action-grid { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px; }
-.quick-action-button { display:flex;align-items:center;justify-content:center;gap:8px;height:54px;min-height:54px;padding:12px;white-space:normal; }
-.quick-action-button.active { background:var(--primary);border-color:var(--primary);box-shadow:0 6px 16px rgba(117,101,212,.24); }
+.quick-action-grid { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:1fr;gap:12px; }
+.quick-action-button {
+  display:grid;
+  grid-template-columns:40px minmax(0,1fr) 20px;
+  align-items:center;
+  gap:12px;
+  width:100%;
+  min-height:76px;
+  padding:13px 15px;
+  border:1px solid #E5E1F7;
+  border-radius:14px;
+  background:#fff;
+  color:var(--text-dark);
+  text-align:left;
+  white-space:normal;
+  box-shadow:0 3px 10px rgba(37,34,81,.04);
+  transition:transform .18s ease,background .18s ease,border-color .18s ease,box-shadow .18s ease;
+}
+.quick-action-button:nth-child(even) { background:#FBFAFF; }
+.quick-action-icon {
+  display:grid;
+  place-items:center;
+  width:38px;
+  height:38px;
+  border-radius:50%;
+  background:#F0EDFF;
+  color:var(--primary);
+  font-size:17px;
+  line-height:1;
+}
+.quick-action-label { min-width:0;font-size:13px;font-weight:800;line-height:1.35; }
+.quick-action-arrow { color:#8172D2;font-size:20px;line-height:1;text-align:right;transition:transform .18s ease; }
+.quick-action-button.active { background:#F3F0FF;border-color:#D7D0F5;box-shadow:0 5px 14px rgba(117,101,212,.11); }
+.quick-action-button:hover,
+.quick-action-button:focus-visible { transform:translateY(-2px);border-color:#CFC7F2;background:#F7F5FF;color:var(--text-dark);box-shadow:0 10px 20px rgba(62,49,133,.1); }
+.quick-action-button:hover .quick-action-arrow,
+.quick-action-button:focus-visible .quick-action-arrow { transform:translateX(3px); }
+.quick-action-button:focus-visible { outline:2px solid rgba(117,101,212,.35);outline-offset:2px; }
 .profile-feature-panel { margin-top:16px;overflow:hidden;scroll-margin-top:16px; }
 .profile-feature-heading { display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px;border-bottom:1px solid var(--border); }
 .profile-feature-heading h2 { margin:0;color:var(--text-dark);font:800 18px Manrope,sans-serif; }

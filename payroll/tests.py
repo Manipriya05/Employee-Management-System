@@ -163,6 +163,34 @@ class SalaryDetailsVisibilityTests(TestCase):
         self.assertNotContains(response, 'Other deductions')
         self.assertNotContains(response, 'Second Employee')
 
+    def test_admin_search_filters_salary_details_and_payslip_records(self):
+        other_user = User.objects.create_user(
+            username='second_payroll_employee',
+            password='pass12345',
+            first_name='Second',
+            last_name='Employee',
+            role=User.Role.EMPLOYEE,
+        )
+        other_employee = Employee.objects.create(
+            user=other_user,
+            department=self.employee.department,
+            designation=self.employee.designation,
+            joined_on=date(2024, 2, 1),
+        )
+        SalaryStructure.objects.create(employee=self.employee, basic=5000, other_deductions=0)
+        SalaryStructure.objects.create(employee=other_employee, basic=6000, other_deductions=0)
+        Payroll.objects.create(employee=self.employee, year=2025, month=2)
+        Payroll.objects.create(employee=other_employee, year=2025, month=2)
+        self.client.force_login(self.admin_user)
+
+        response = self.client.get(reverse('payroll_list'), {'q': 'Second Employee'})
+
+        self.assertContains(response, 'Second Employee')
+        self.assertContains(response, 'payrollEmployeeSearch')
+        self.assertEqual(len(response.context['salary_details']), 1)
+        self.assertEqual(response.context['salary_details'][0]['employee'], other_employee)
+        self.assertEqual(list(response.context['payroll_records']), [Payroll.objects.get(employee=other_employee)])
+
     def test_salary_generation_calculates_only_approved_cl_sl_lop(self):
         casual_leave = LeaveType.objects.get(code='CL')
         sick_leave = LeaveType.objects.get(code='SL')
@@ -657,6 +685,9 @@ class SalaryDetailsVisibilityTests(TestCase):
             [own_record.pk],
         )
         self.assertNotContains(response, other_user.get_full_name())
+        self.assertNotContains(response, 'All employees')
+        self.assertContains(response, 'Month')
+        self.assertContains(response, 'Status')
         self.assertQuerySetEqual(
             response.context['payroll_filter_form'].fields['employee'].queryset,
             [self.employee],

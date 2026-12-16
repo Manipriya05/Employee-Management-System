@@ -9,17 +9,31 @@
 {% if balances %}
 <div class="balance-grid">
   {% for balance in balances %}
+  {% if balance.name == 'CL + SL' %}
+  <section class="balance-item"><span>Casual Leave (CL)</span><strong>0.5</strong><small>of 0.5 days left</small></section>
+  <section class="balance-item"><span>Sick Leave (SL)</span><strong>0.5</strong><small>of 0.5 days left</small></section>
+  {% else %}
   <section class="balance-item"><span>{{ balance.name }}</span><strong>{{ balance.remaining_days|floatformat:1 }}</strong><small>of {{ balance.total_days|floatformat:1 }} days left</small></section>
+  {% endif %}
   {% endfor %}
 </div>
 {% endif %}
 <section class="data-panel">
+  {% if user.is_superuser or user.role == 'ADMIN' %}
+  <div class="table-tools">
+    <label class="form-label" for="leaveRequestSearch">Search leave requests</label>
+    <div class="d-flex align-items-center gap-2" style="max-width: 500px;">
+      <input class="form-control" id="leaveRequestSearch" type="search" placeholder="Name, employee ID, leave type, reason or status" autocomplete="off">
+      <button class="table-action" id="leaveRequestSearchClear" type="button" aria-label="Clear search" title="Clear search">×</button>
+    </div>
+  </div>
+  {% endif %}
   <div class="table-responsive">
     <table class="table data-table">
       <thead><tr><th>EMPLOYEE</th><th>LEAVE TYPE</th><th>DATES</th><th>REASON</th><th>STATUS</th><th></th></tr></thead>
       <tbody>
         {% for item in leave_requests %}
-        <tr>
+        <tr{% if user.is_superuser or user.role == 'ADMIN' %} data-leave-search-row data-search-text="{{ item.employee.user.get_full_name }} {{ item.employee.employee_id }} {{ item.leave_type.name }} {{ item.reason }} {{ item.status }} {{ item.get_status_display }}"{% endif %}>
           <td><strong>{{ item.employee.user.get_full_name }}</strong><small>{{ item.employee.employee_id }}</small></td>
           <td>{{ item.leave_type.name }}</td>
           <td>{{ item.start_date|date:'d M Y' }} – {{ item.end_date|date:'d M Y' }}<small>{% if item.duration == 'HALF' %}Half day (0.5 day){% else %}{{ item.days }} day{{ item.days|pluralize }}{% endif %}</small></td>
@@ -37,10 +51,42 @@
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="6" class="empty-state">No leave requests yet.{% if not user.is_admin_or_hr %}<br><a class="btn btn-sm btn-light" href="{% url 'leave_apply' %}">Apply for leave</a>{% endif %}</td></tr>
+        <tr><td colspan="6" class="empty-state">{% if user.is_superuser or user.role == 'ADMIN' %}No leave requests found.{% else %}No leave requests yet.{% if not user.is_admin_or_hr %}<br><a class="btn btn-sm btn-light" href="{% url 'leave_apply' %}">Apply for leave</a>{% endif %}{% endif %}</td></tr>
         {% endfor %}
+        {% if user.is_superuser or user.role == 'ADMIN' %}<tr id="leaveRequestSearchNoMatch" hidden><td colspan="6" class="empty-state">No leave requests found.</td></tr>{% endif %}
       </tbody>
     </table>
   </div>
 </section>
+{% endblock %}
+{% block scripts %}
+{% if user.is_superuser or user.role == 'ADMIN' %}
+<script>
+  (function () {
+    const search = document.getElementById('leaveRequestSearch');
+    const clear = document.getElementById('leaveRequestSearchClear');
+    const rows = Array.from(document.querySelectorAll('[data-leave-search-row]'));
+    const noMatch = document.getElementById('leaveRequestSearchNoMatch');
+
+    function filterLeaveRequests() {
+      const query = search.value.trim().toLowerCase();
+      let visibleCount = 0;
+      rows.forEach(function (row) {
+        const matches = row.dataset.searchText.toLowerCase().includes(query);
+        row.hidden = !matches;
+        if (matches) visibleCount += 1;
+      });
+      noMatch.hidden = rows.length === 0 || visibleCount > 0;
+    }
+
+    search.addEventListener('input', filterLeaveRequests);
+    clear.addEventListener('click', function () {
+      search.value = '';
+      filterLeaveRequests();
+      search.focus();
+    });
+    filterLeaveRequests();
+  })();
+</script>
+{% endif %}
 {% endblock %}

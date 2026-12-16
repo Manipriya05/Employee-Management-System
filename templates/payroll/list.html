@@ -67,16 +67,24 @@
   <div class="table-tools">
     <form method="get" class="w-100">
       <div class="row g-2 align-items-end">
+        {% if is_admin %}
+        <div class="col-md-6 col-xl-4">
+          <label class="form-label" for="payrollEmployeeSearch">Search employees</label>
+          <input class="form-control" id="payrollEmployeeSearch" type="search" name="q" value="{{ query }}" placeholder="Search by name or employee ID">
+        </div>
+        {% endif %}
         <div class="col-md-6 col-xl-4">
           <label class="form-label" for="{{ payroll_filter_form.month.id_for_label }}">Month</label>
           {{ payroll_filter_form.month }}
           {{ payroll_filter_form.month.errors }}
         </div>
+        {% if user.is_admin_or_hr %}
         <div class="col-md-6 col-xl-4">
           <label class="form-label" for="{{ payroll_filter_form.employee.id_for_label }}">Employee</label>
           {{ payroll_filter_form.employee }}
           {{ payroll_filter_form.employee.errors }}
         </div>
+        {% endif %}
         <div class="col-md-6 col-xl-4">
           <label class="form-label" for="{{ payroll_filter_form.status.id_for_label }}">Status</label>
           {{ payroll_filter_form.status }}

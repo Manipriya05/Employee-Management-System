@@ -1,4 +1,5 @@
 from datetime import date
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.urls import reverse
@@ -269,6 +270,19 @@ class MonthlyLeaveBalanceTests(TestCase):
         )
         self.assertFalse(LeaveBalance.objects.filter(employee=self.employee).exists())
 
+    def test_employee_leave_balance_cards_split_cl_and_sl(self):
+        self.client.force_login(self.employee.user)
+
+        with patch('leaves.views.timezone.localdate', return_value=date(2026, 12, 31)):
+            response = self.client.get(reverse('leave_list'))
+
+        self.assertContains(response, 'Casual Leave (CL)')
+        self.assertContains(response, 'Sick Leave (SL)')
+        self.assertContains(response, '<small>of 0.5 days left</small>', count=2, html=True)
+        self.assertContains(response, 'Work From Home')
+        self.assertContains(response, '<strong>1.0</strong>', html=True)
+        self.assertNotContains(response, 'CL + SL')
+
     def test_admin_can_filter_employee_summary_by_month(self):
         self.create_request(
             self.casual_leave,
@@ -293,6 +307,31 @@ class MonthlyLeaveBalanceTests(TestCase):
         self.assertEqual(summary['cl_days'], 1)
         self.assertEqual(summary['remaining_days'], 1)
         self.assertContains(response, 'LOP DAYS')
+
+    def test_admin_leave_requests_page_includes_searchable_request_fields(self):
+        leave = self.create_request(
+            self.casual_leave,
+            LeaveRequest.Status.REJECTED,
+            date(2026, 12, 10),
+        )
+        leave.reason = 'Medical appointment'
+        leave.save(update_fields=['reason'])
+        admin = User.objects.create_user(
+            username='leave-search-admin',
+            role=User.Role.ADMIN,
+        )
+        self.client.force_login(admin)
+
+        response = self.client.get(reverse('leave_list'))
+
+        self.assertContains(response, 'Search leave requests')
+        self.assertContains(response, 'Clear search')
+        self.assertContains(response, 'data-leave-search-row')
+        self.assertContains(response, 'EMP99999')
+        self.assertContains(response, self.casual_leave.name)
+        self.assertContains(response, 'Medical appointment')
+        self.assertContains(response, 'REJECTED')
+        self.assertContains(response, 'leaveRequestSearchNoMatch')
 
     def test_wfh_appears_as_wfh_in_calendar(self):
         self.create_request(

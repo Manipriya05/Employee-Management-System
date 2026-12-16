@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -31,7 +31,16 @@ def payroll_list(request):
 	salary_details = None
 	employee_salary = None
 	salary_credited_date = None
+	query = request.GET.get('q', '').strip() if is_admin else ''
 	if is_admin:
+		employees = Employee.objects.select_related('user')
+		for term in query.split():
+			employees = employees.filter(
+				Q(employee_id__icontains=term)
+				| Q(user__first_name__icontains=term)
+				| Q(user__last_name__icontains=term)
+				| Q(user__username__icontains=term)
+			)
 		structures_by_employee = {
 			structure.employee_id: structure
 			for structure in salary_structures
@@ -51,8 +60,10 @@ def payroll_list(request):
 				'structure': structures_by_employee.get(employee.pk),
 				'credited_date': credited_dates_by_employee.get(employee.pk),
 			}
-			for employee in Employee.objects.select_related('user')
+			for employee in employees
 		]
+		if query:
+			records = records.filter(employee_id__in=employees.values('pk'))
 	if not request.user.is_admin_or_hr:
 		records = records.filter(employee__user=request.user)
 		salary_structures = salary_structures.filter(employee__user=request.user)
@@ -84,6 +95,7 @@ def payroll_list(request):
 		'employee_salary': employee_salary,
 		'salary_credited_date': salary_credited_date,
 		'is_admin': is_admin,
+		'query': query,
 	})
 
 
