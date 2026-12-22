@@ -649,7 +649,8 @@ class SalaryDetailsVisibilityTests(TestCase):
         self.assertContains(response, 'SALARY CREDITED DATE')
         self.assertContains(response, payroll.paid_at.strftime('%d %b %Y'))
         self.assertContains(response, '50.00')
-        self.assertContains(response, 'Paid')
+        self.assertNotContains(response, '<th>PAYMENT STATUS</th>')
+        self.assertNotContains(response, 'status-paid')
 
     def test_admin_can_filter_payroll_by_month_employee_and_status(self):
         matching = Payroll.objects.create(
